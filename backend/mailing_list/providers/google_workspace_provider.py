@@ -135,7 +135,46 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
                 f"failed to retrieve Google Workspace group {email}: {e}"
             ) from e
 
+    def get_members(self, mailing_list: MailingList) -> list[str]:
+        if mailing_list.email is None:
+            raise ValueError("Mariling list does not have an email")
 
+        try:
+            service = self._get_service()
+
+            group_name = self._get_group_name(service, mailing_list.email)
+
+            emails: list[str] = []
+            page_token = None
+
+            while True:
+                response = (
+                    service.groups().memberships().list(
+                        parent=group_name,
+                        pageToken=page_token,
+                    ).execute()
+                )
+
+                for membership in response.get("memberships", []):
+                    email = (
+                        membership.get("preferredMemberKey", {}).get("id")
+                    )
+
+                    if email:
+                        emails.append(email)
+
+                page_token = response.get("nextPageToken")
+
+                if not page_token:
+                    break
+
+            return emails
+
+        except HttpError as e:
+            raise GoogleWorkspaceConfigurationError(
+                f"failed to retrieve members of {mailing_list.email}: {e}"
+            ) from e
+        
     def add_user(self, email: str, mailing_list: MailingList) -> None:
         """Add a user to a Google Workspace Group"""
         if mailing_list.email is None:
@@ -219,3 +258,5 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
             .execute()
         )
         return response["name"]
+
+

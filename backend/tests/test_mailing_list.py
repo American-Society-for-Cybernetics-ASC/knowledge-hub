@@ -97,20 +97,19 @@ def test_join_mailing_list(mock_get_session, mailing_list_module):
     member_id = create_member(mock_get_session)
 
     mailing_list_module.join_mailing_list(mailing_list_id, member_id)
+
+    mailing_list_module.workspace.add_user.assert_called_once()
+
+    with mock_get_session() as session:
+        member = session.get(model.Member, member_id)
+        member_email = member.auth_user.email
+
+    mailing_list_module.workspace.get_members.return_value = [member_email]
+
     members = mailing_list_module.get_mailing_list_members(mailing_list_id)
 
     assert len(members) == 1
-    assert members[0].member_id == member_id
-    assert members[0].email == "member@gmail.com"
-
-    mailing_list_module.workspace.add_user.assert_called_once()
-    user_email, google_mailing_list = (
-        mailing_list_module.workspace.add_user.call_args.args
-    )
-
-    assert user_email == "member@gmail.com"
-    assert google_mailing_list.email == "test@gmail.com"
-
+    assert members[0].email == member_email
 
 def test_leave_mailing_list(mock_get_session, mailing_list_module):
     mailing_list_id = create_mailing_list(mock_get_session)

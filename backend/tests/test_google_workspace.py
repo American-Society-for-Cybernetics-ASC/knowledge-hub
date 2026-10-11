@@ -43,6 +43,43 @@ def test_get_mailing_lists_mocked():
 
     print("Successfully retrieved mailing list")
 
+def test_get_members_mocked():
+    service = GoogleWorkspaceMailingListProvider.from_env()
+    mock_google = MagicMock()
+
+    mailing_list = MailingList(
+        name="test group",
+        email="testgroup@example.com",
+    )
+
+    memberships = (
+        mock_google.groups.return_value.memberships.return_value
+    )
+
+    memberships.list.return_value.execute.return_value = {
+        "memberships": [
+            {
+                "preferredMemberKey": {"id": "user1@gmail.com"},
+                "roles": [{"name": "MEMBER"}],
+            },
+            {
+                "preferredMemberKey": {"id": "user2@gmail.com"},
+                "roles": [{"name": "MEMBER"}],
+            }
+        ]
+    }
+
+    with(patch.object(service, "_get_service", return_value=mock_google),
+         patch.object(service, "_get_group_name", return_value="groups/123456"),
+    ):
+        emails = service.get_members(mailing_list)
+
+    assert emails == [
+        "user1@gmail.com",
+        "user2@gmail.com",
+    ]
+
+
 def test_add_user_mocked():
     """
     test adding a user to a Google group
