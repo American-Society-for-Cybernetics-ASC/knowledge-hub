@@ -8,6 +8,7 @@ from mailing_list.providers.google_workspace_provider import (
 )
 
 
+
 class MemberNotFoundError(Exception):
     """raised when a member cannot be found"""
 
@@ -96,12 +97,12 @@ class MailingListModule:
 
             if member is None:
                 raise MemberNotFoundError(f"Member {member_id} cannot be found")
-            mailing_list = session.get(model.MailingList, mailing_list_id)
 
             if member.auth_user is None:
                 raise MemberNotFoundError(
                     f"Member {member_id} has no associated auth user"
                 )
+
             mailing_list = self.get_mailing_list(session, mailing_list_id)
 
             self.add_membership(
@@ -189,15 +190,34 @@ class MailingListModule:
 
     def register_mailing_list(self, mailing_list_email: str) -> MailingList:
         """Allows a manager to manually register an existing mailing list. Doesn't automatically import all Google Workspace Groups"""
+        #get all Google Workspace mailing lists
+        google_mailing_list = self.workspace.get_by_email(mailing_list_email)
+
+        if google_mailing_list is None:
+            raise MailingListNotFoundError(f"Google Worksapace mailing list {mailing_list_email} cannot be found")
+
         with database.get_session() as session:
+            existing_mailing_list = session.execute(
+                select(model.MailingList).where(
+                    model.MailingList.email == google_mailing_list.email
+                )
+            ).scalar_one_or_none()
+
+            if existing_mailing_list is not None:
+                return MailingList.model_validate_sqlalchemy(existing_mailing_list)
+
             mailing_list = model.MailingList(
-                name=mailing_list_email,
-                email=mailing_list_email,
+                name=google_mailing_list.name,
+                description=google_mailing_list.description,
+                email=google_mailing_list.email,
             )
+
             session.add(mailing_list)
             session.commit()
-            return MailingList.model_validate_sqlalchemy(mailing_list)
+            session.refresh(mailing_list)
 
+            return MailingList.model_validate_sqlalchemy(mailing_list)
+        
     def add_email(
         self, mailing_list_id: int, email: str, member_id: int | None = None
     ) -> None:

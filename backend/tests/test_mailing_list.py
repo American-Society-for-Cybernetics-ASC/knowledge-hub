@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 from database import model
 from mailing_list.module import MailingListModule
-
+from mailing_list.model import MailingList
 
 @pytest.fixture
 def mailing_list_module() -> MailingListModule:
@@ -70,9 +70,15 @@ def create_mailing_list_member(
 
 
 def test_register_mailing_list(mock_get_session, mailing_list_module):
+    mailing_list_module.workspace.get_by_email.return_value = MailingList(
+            name="Test Group",
+            description="Test mailing list",
+            email="test@gmail.com",
+        )
     mailing_list = mailing_list_module.register_mailing_list("test@gmail.com")
+    assert mailing_list.name == "Test Group"
     assert mailing_list.email == "test@gmail.com"
-    assert mailing_list.name == "test@gmail.com"
+    assert mailing_list.description == "Test mailing list"
 
 
 def test_get_mailing_lists(mock_get_session, mailing_list_module):

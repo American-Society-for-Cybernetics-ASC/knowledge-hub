@@ -11,7 +11,7 @@ class MailingListProviderInterface(BaseModel):
     """
 
     @abstractmethod
-    def get(self) -> list[MailingList]:
+    def get_by_email(self, email: str) -> MailingList | None:
         """returns all mailing lists"""
         ...
 
