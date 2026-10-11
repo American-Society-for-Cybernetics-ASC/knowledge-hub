@@ -52,10 +52,17 @@ def register_mailing_list(
 @mailing_list_router.post("/{mailing_list_id}/join")
 def join_mailing_list(
     mailing_list_id: int,
-    member_id: Annotated[int, Depends(user_id)],
+    member_id: Annotated[int | None, Depends(user_id)],
     module: Annotated[MailingListModule, Depends(get_mailing_list_module)],
 ) -> None:
     """join a mailing list"""
+
+    if member_id is None:
+        raise HTTPException(
+            status_code=401,
+            detail="not authenticated",
+        )
+    
     try:
         module.join_mailing_list(mailing_list_id, member_id)
     except (MemberNotFoundError, MailingListNotFoundError) as e:
@@ -74,6 +81,7 @@ def join_mailing_list(
 def get_mailing_list_members(
     mailing_list_id: int,
     module: Annotated[MailingListModule, Depends(get_mailing_list_module)],
+    _=Depends(authorized([PermissionCategory.MAILING_LISTS], PermissionTier.manager))
 ) -> list[MailingListMember]:
     """get a list of all members from a mailing list"""
     return module.get_mailing_list_members(mailing_list_id)
@@ -105,10 +113,17 @@ def add_member(
 @mailing_list_router.post("/{mailing_list_id}/leave")
 def leave_mailing_list(
     mailing_list_id: int,
-    member_id: Annotated[int, Depends(user_id)],
+    member_id: Annotated[int | None, Depends(user_id)],
     module: Annotated[MailingListModule, Depends(get_mailing_list_module)],
 ) -> None:
     """leave a mailing list"""
+
+    if member_id is None:
+        raise HTTPException(
+            status_code=401,
+            detail="not authenticated",
+        )
+    
     try:
         module.leave_mailing_list(mailing_list_id, member_id)
     except (MemberNotFoundError, MailingListNotFoundError) as e:
