@@ -81,7 +81,15 @@ export default function NotificationsPage() {
             )}
           </div>
           <p className="text-gray-700 whitespace-pre-wrap">
-            {selectedNotification.message}
+            {selectedNotification.message.split(/(\s\/\S+)/g).map((part, i) =>
+              part.trim().startsWith("/") ? (
+                <a key={i} href={part.trim()} className="text-blue-600 hover:underline">
+                  {part.trim()}
+                </a>
+              ) : (
+                part
+              )
+            )}
           </p>
         </div>
       </div>
