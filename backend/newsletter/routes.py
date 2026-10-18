@@ -43,15 +43,6 @@ def list_newsletter() -> list[NewsletterResponse]:
         return [NewsletterResponse.model_validate_sqlalchemy(n) for n in newsletters]
 
 
-@newsletter_router.get("/{newsletter_id}")
-def get_newsletter(newsletter_id: int) -> NewsletterResponse:
-    with database.get_session() as session:
-        newsletter = session.get(model.Newsletter, newsletter_id)
-        if not newsletter or not newsletter.published:
-            raise HTTPException(status_code=404, detail="Newsletter not found")
-        return NewsletterResponse.model_validate_sqlalchemy(newsletter)
-
-
 @newsletter_router.get("/all")
 def list_all_newsletters(
     _=Depends(authorized(["auth"], PermissionTier.manager)),
@@ -61,6 +52,15 @@ def list_all_newsletters(
             select(model.Newsletter).order_by(model.Newsletter.created_at.desc())
         ).all()
         return [NewsletterResponse.model_validate_sqlalchemy(n) for n in newsletters]
+
+
+@newsletter_router.get("/{newsletter_id}")
+def get_newsletter(newsletter_id: int) -> NewsletterResponse:
+    with database.get_session() as session:
+        newsletter = session.get(model.Newsletter, newsletter_id)
+        if not newsletter or not newsletter.published:
+            raise HTTPException(status_code=404, detail="Newsletter not found")
+        return NewsletterResponse.model_validate_sqlalchemy(newsletter)
 
 
 @newsletter_router.post("/")
@@ -117,7 +117,7 @@ def publish_newsletter(
                 NotificationData(
                     user_id=user.user_id,
                     subject=f"New Newsletter: {newsletter.name}",
-                    message=f"A new newsletter has been published: {newsletter.name}. Read it at:  /newsletters/{newsletter_id}",
+                    message=f"A new newsletter \"{newsletter.name}\" has been published.\n\n/newsletters/{newsletter_id}",
                 ),
                 email_provider=None,  # TODO
             )
