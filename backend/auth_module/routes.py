@@ -8,6 +8,7 @@ from . import AuthModule, user_id, permissions, authorized
 from auth_module.model import Permissions, PermissionTier
 from database.types import PermissionCategory
 from typing import Optional
+from sqlalchemy import select
 
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
@@ -410,3 +411,72 @@ def logout(response: Response) -> dict:
         samesite="strict",
     )
     return {"message": "Logged out successfully."}
+
+
+@auth_router.delete("/me")
+def delete_account(
+    current_user_id: Annotated[int | None, Depends(user_id)],
+    response: Response,
+) -> dict:
+    """Delete the authenticated user's account and all associated data"""
+    if current_user_id is None:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    with database.get_session() as session:
+        user = session.get(model.AuthUser, current_user_id)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        # Delete member-related data first
+        member = session.scalars(
+            select(model.Member).where(model.Member.user_id == current_user_id)
+        ).first()
+        if member:
+            from sqlalchemy import delete as sql_delete
+            session.execute(
+                sql_delete(model.Profile).where(model.Profile.member_id == current_user_id)
+            )
+            session.expire_all()
+            for mlm in member.mailing_list_memberships:
+                session.delete(mlm)
+            for match in member.outgoing_matches:
+                session.delete(match)
+            for match in member.incoming_matches:
+                session.delete(match)
+            session.delete(member)
+
+        # Delete notifications
+        notifications = session.scalars(
+            select(model.Notification).where(
+                model.Notification.user_id == current_user_id
+            )
+        ).all()
+        for n in notifications:
+            session.delete(n)
+
+        # Delete membership applications
+        applications = session.scalars(
+            select(model.MembershipApplication).where(
+                model.MembershipApplication.user_id == current_user_id
+            )
+        ).all()
+        for a in applications:
+            session.delete(a)
+
+        # Delete Payments
+        payments = session.scalars(
+            select(model.Payment).where(
+                model.Payment.user_id == current_user_id
+            )
+        ).all()
+        for p in payments:
+            session.delete(p)
+
+        # Finally delete the user
+        session.delete(user)
+        session.commit()
+
+    response.delete_cookie(
+        key="access_token", httponly=True, secure=True, samesite="strict"
+    )
+    return {"message": "Account deleted successfully."}

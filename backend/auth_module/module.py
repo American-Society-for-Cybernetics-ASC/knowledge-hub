@@ -74,6 +74,7 @@ class AuthModule:
 
             # Create new user
             new_user = model.AuthUser(
+                name=display_name,
                 email=email,
                 hash_password=hashed_password,
                 totp_secret=encrypted_secret,
