@@ -117,7 +117,7 @@ def publish_newsletter(
                 NotificationData(
                     user_id=user.user_id,
                     subject=f"New Newsletter: {newsletter.name}",
-                    message=f"A new newsletter \"{newsletter.name}\" has been published.\n\n/newsletters/{newsletter_id}",
+                    message=f"A new newsletter \"{newsletter.name}\" has been published.\n\n[Read Newsletter →](/newsletters/{newsletter_id})",
                 ),
                 email_provider=None,  # TODO
             )

@@ -79,22 +79,28 @@ export default function NotificationsPage() {
             )}
           </div>
           <hr className="mb-4" />
-          <p className="text-gray-700 whitespace-pre-wrap leading-relaxed">
-            {selectedNotification.message.split(/(\s\/\S+)/g).map((part, i) =>
-              part.trim().startsWith("/") ? (
-                <span key={i} className="block mt-3">
-                  <a
-                    href={part.trim()}
-                    className="inline-block bg-blue-600 text-white text-sm px-4 py-2 rounded hover:bg-blue-700"
-                  >
-                    Read Newsletter →
-                  </a>
-                </span>
-              ) : (
-                part
-              )
-            )}
-          </p>
+          <div className="text-gray-700 leading-relaxed space-y-2">
+            {selectedNotification.message
+              .split(/(\[[^\]]+\]\([^)]+\))/g)
+              .map((part, i) => {
+                const mdLink = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+                if (mdLink) {
+                  const [, text, url] = mdLink;
+                  const href = url;
+                  return (
+                    <span key={i} className="block mt-3">
+                      <a
+                        href={href}
+                        className="inline-block bg-blue-600 text-white text-sm px-4 py-2 rounded hover:bg-blue-700"
+                      >
+                        {text}
+                      </a>
+                    </span>
+                  );
+                }
+                return <span key={i} className="whitespace-pre-wrap">{part}</span>;
+              })}
+          </div>
         </div>
       </div>
     );
