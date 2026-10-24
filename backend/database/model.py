@@ -44,22 +44,24 @@ class Member(Base):
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     dues_email_step: Mapped[DuesEmailStep] = mapped_column(default=DuesEmailStep.NONE)
 
-    profile = relationship("Profile", back_populates="member", uselist=False)
+    profile = relationship("Profile", back_populates="member", uselist=False, cascade="all, delete-orphan")
     member_type: Mapped[MemberType | None] = relationship(
         "MemberType", uselist=False, lazy="joined"
     )
     mailing_list_memberships = relationship(
-        "MailingListMember", back_populates="member"
+        "MailingListMember", back_populates="member", cascade="all, delete-orphan"
     )
     outgoing_matches = relationship(
         "MemberMatching",
         foreign_keys="MemberMatching.active_member_id",
         back_populates="active_member",
+        cascade="all, delete-orphan"
     )
     incoming_matches = relationship(
         "MemberMatching",
         foreign_keys="MemberMatching.suggested_member_id",
         back_populates="suggested_member",
+        cascade="all, delete-orphan"
     )
 
     auth_user: Mapped[AuthUser] = relationship("AuthUser")

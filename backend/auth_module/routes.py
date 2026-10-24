@@ -432,17 +432,6 @@ def delete_account(
             select(model.Member).where(model.Member.user_id == current_user_id)
         ).first()
         if member:
-            from sqlalchemy import delete as sql_delete
-            session.execute(
-                sql_delete(model.Profile).where(model.Profile.member_id == current_user_id)
-            )
-            session.expire_all()
-            for mlm in member.mailing_list_memberships:
-                session.delete(mlm)
-            for match in member.outgoing_matches:
-                session.delete(match)
-            for match in member.incoming_matches:
-                session.delete(match)
             session.delete(member)
 
         # Delete notifications
@@ -462,15 +451,6 @@ def delete_account(
         ).all()
         for a in applications:
             session.delete(a)
-
-        # Delete Payments
-        payments = session.scalars(
-            select(model.Payment).where(
-                model.Payment.user_id == current_user_id
-            )
-        ).all()
-        for p in payments:
-            session.delete(p)
 
         # Finally delete the user
         session.delete(user)
