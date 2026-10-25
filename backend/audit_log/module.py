@@ -17,6 +17,7 @@ class AuditLogModule:
         categories: list[PermissionCategory],
         before: datetime | None = None,
         after: datetime | None = None,
+        search: str | None = None,
     ) -> list[AuditLog]:
         with database.get_session() as session:
             query = session.query(model.AuditLog).where(
@@ -28,6 +29,9 @@ class AuditLogModule:
 
             if after:
                 query = query.where(model.AuditLog.timestamp > after)
+
+            if search:
+                query = query.where(model.AuditLog.log.icontains(search, autoescape=True))
 
             return [
                 AuditLog(
