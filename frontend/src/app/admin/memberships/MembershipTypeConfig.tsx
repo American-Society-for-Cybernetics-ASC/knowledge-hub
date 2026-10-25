@@ -82,12 +82,12 @@ function EditMemberTypeDialog({
   const [price, setPrice] = useState<string>();
   const dirty: Partial<MemberType> = {
     name: name,
-    price: price ? Number(price) : undefined,
+    price: price !== undefined && price !== "" ? Number(price) : undefined,
   };
   const current = {
     id: base.id,
-    price: dirty.price || base.price,
-    name: dirty.name || base.name,
+    price: dirty.price ?? base.price,
+    name: dirty.name ?? base.name,
   };
 
   const isDirty = Object.values(dirty).some((p) => p !== undefined);
@@ -143,8 +143,8 @@ function EditMemberTypeDialog({
               required
               name="price"
               type="number"
-              value={current.price || ""}
-              slotProps={{ htmlInput: { maxLength: 16 } }}
+              value={current.price ?? ""}
+              slotProps={{ htmlInput: { maxLength: 16, min: 0 } }}
               onChange={(e) => setPrice(e.target.value)}
               label="Price"
               variant="outlined"
