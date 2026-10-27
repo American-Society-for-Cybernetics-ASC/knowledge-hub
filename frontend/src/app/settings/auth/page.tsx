@@ -23,6 +23,8 @@ export default function AuthSettingsPage() {
   const [qrUri, setQrUri] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [showQr, setShowQr] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     async function loadUser() {
@@ -345,21 +347,57 @@ export default function AuthSettingsPage() {
           </div>
         )}
       </section>
+
+      {/* Delete account */}
       <section className="border-t pt-6">
         <h2 className="text-lg font-semibold mb-2 text-red-700">
           Delete Account
         </h2>
         <p className="text-sm text-gray-600 mb-4">
-          This action is permanent and cannot be undone.
+          This will permanently delete your account. This action cannot be undone.
         </p>
-        {/* TODO: Implement delete account once relationships between AuthUser, Member, Membership and Notification tables are establshid */}
-        <button
-          type="button"
-          className="bg-red-600 text-white px-4 py-2 rounded font-medium hover:bg-red-700 text-sm"
-          onClick={() => alert("Delete account coming soon.")}
-        >
-          Delete Account
-        </button>
+        {!showDeleteConfirm ? (
+          <button
+            type="button"
+            onClick={() => setShowDeleteConfirm(true)}
+            className="border border-red-500 text-red-600 py-2 px-4 rounded font-medium hover:bg-red-50 text-sm"
+          >
+            Delete my account
+          </button>
+        ) : (
+          <div className="bg-red-50 border border-red-200 rounded p-4">
+            <p className="text-sm text-red-700 font-medium mb-3">
+              Are you sure? This cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={async () => {
+                  setDeleting(true);
+                  try {
+                    await backendFetch("/auth/me", { method: "DELETE" });
+                    window.location.href = "/auth/login";
+                  } catch {
+                    setTotpError("Failed to delete account.");
+                    setDeleting(false);
+                    setShowDeleteConfirm(false);
+                  }
+                }}
+                disabled={deleting}
+                className="bg-red-600 text-white py-2 px-4 rounded font-medium hover:bg-red-700 disabled:opacity-50 text-sm"
+              >
+                {deleting ? "Deleting..." : "Yes, delete my account"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(false)}
+                className="border border-gray-300 py-2 px-4 rounded font-medium hover:bg-gray-50 text-sm"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );
