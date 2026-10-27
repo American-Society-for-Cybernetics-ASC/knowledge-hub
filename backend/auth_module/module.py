@@ -381,7 +381,8 @@ class AuthModule:
 
             provider = session.query(model.MailSender).first()
             if provider is None:
-                print(f"[DEV] No mail sender configured. Reset link for {email}: {reset_link}")
+                if SETTINGS.local_deployment:
+                    print(f"[DEV] No mail sender configured. Reset link for {email}: {reset_link}")
                 return
 
             reset_email = Email(
