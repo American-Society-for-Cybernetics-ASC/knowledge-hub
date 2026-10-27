@@ -71,18 +71,36 @@ export default function NotificationsPage() {
             ← Back to notifications
           </button>
           <div className="flex items-center justify-between mb-4">
-            <h1 className="text-xl font-bold">
-              {selectedNotification.subject}
-            </h1>
+            <h1 className="text-xl font-bold">{selectedNotification.subject}</h1>
             {!selectedNotification.read && (
               <span className="bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded">
                 Unread
               </span>
             )}
           </div>
-          <p className="text-gray-700 whitespace-pre-wrap">
-            {selectedNotification.message}
-          </p>
+          <hr className="mb-4" />
+          <div className="text-gray-700 leading-relaxed space-y-2">
+            {selectedNotification.message
+              .split(/(\[[^\]]+\]\([^)]+\))/g)
+              .map((part, i) => {
+                const mdLink = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+                if (mdLink) {
+                  const [, text, url] = mdLink;
+                  const href = url;
+                  return (
+                    <span key={i} className="block mt-3">
+                      <a
+                        href={href}
+                        className="inline-block bg-blue-600 text-white text-sm px-4 py-2 rounded hover:bg-blue-700"
+                      >
+                        {text}
+                      </a>
+                    </span>
+                  );
+                }
+                return <span key={i} className="whitespace-pre-wrap">{part}</span>;
+              })}
+          </div>
         </div>
       </div>
     );

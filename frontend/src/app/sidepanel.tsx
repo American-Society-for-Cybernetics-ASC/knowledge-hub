@@ -92,6 +92,10 @@ export default function SidePanel() {
               <ListItemButton component={Link} href="/groups">
                 <ListItemText primary="Mailing Lists" />
               </ListItemButton>
+              
+              <ListItemButton component={Link} href="/newsletters">
+                <ListItemText primary="Newsletters" />
+              </ListItemButton>
 
               <ListItemButton component={Link} href="/membership">
                 <ListItemText primary="Your Membership" />
