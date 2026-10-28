@@ -53,6 +53,15 @@ class GrantPermissionRequest(BaseModel):
     category: Optional[PermissionCategory] = None
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+
 # Response schemas
 
 
@@ -460,3 +469,24 @@ def delete_account(
         key="access_token", httponly=True, secure=True, samesite="strict"
     )
     return {"message": "Account deleted successfully."}
+@auth_router.post("/forgot-password")
+def forgot_password(
+    req: ForgotPasswordRequest,
+    module: Annotated[AuthModule, Depends(AuthModule)],
+) -> dict:
+    """Sends a reset email if the email is registered."""
+    module.forgot_password(email=req.email)
+    return {"message": "If the email is registered, a reset link has been sent."}
+
+
+@auth_router.post("/reset-password")
+def reset_password(
+    req: ResetPasswordRequest,
+    module: Annotated[AuthModule, Depends(AuthModule)],
+) -> dict:
+    """Resets password using a valid token."""
+    try:
+        module.reset_password(token=req.token, new_password=req.new_password)
+        return {"message": "Password reset successfully. You can now log in."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
