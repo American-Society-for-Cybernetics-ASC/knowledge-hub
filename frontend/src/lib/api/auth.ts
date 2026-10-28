@@ -85,3 +85,10 @@ export async function logout(): Promise<void> {
     method: "POST",
   });
 }
+
+export async function verifyEmail(token: string): Promise<void> {
+  await backendFetch<void>("/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}

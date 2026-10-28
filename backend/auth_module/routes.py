@@ -61,6 +61,10 @@ class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
 
+    
+class VerifyEmailRequest(BaseModel):
+    token: str
+
 
 # Response schemas
 
@@ -469,6 +473,8 @@ def delete_account(
         key="access_token", httponly=True, secure=True, samesite="strict"
     )
     return {"message": "Account deleted successfully."}
+
+
 @auth_router.post("/forgot-password")
 def forgot_password(
     req: ForgotPasswordRequest,
@@ -488,5 +494,18 @@ def reset_password(
     try:
         module.reset_password(token=req.token, new_password=req.new_password)
         return {"message": "Password reset successfully. You can now log in."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@auth_router.post("/verify-email")
+def verify_email(
+    req: VerifyEmailRequest,
+    module: Annotated[AuthModule, Depends(AuthModule)],
+) -> dict:
+    """Verifies a user's email address using a token sent to their inbox."""
+    try:
+        module.verify_email(token=req.token)
+        return {"message": "Email verified successfully. You can now log in."}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

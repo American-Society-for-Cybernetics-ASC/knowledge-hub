@@ -145,6 +145,10 @@ export default function RegisterPage() {
             enable it later from your profile settings.
           </p>
 
+          <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-4 text-sm text-blue-800">
+            A verification email has been sent to <strong>{email}</strong>. Please verify your email before logging in.
+          </div>
+
           <div className="space-y-3">
             <button
               onClick={() => setStep("totp")}
