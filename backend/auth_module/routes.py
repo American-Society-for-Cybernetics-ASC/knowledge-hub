@@ -87,6 +87,10 @@ class CurrentUserResponse(BaseModel):
     tier: str | None = None
 
 
+class EmailVerifiedResponse(BaseModel):
+    verified: bool
+
+
 # Endpoints
 
 
@@ -509,3 +513,17 @@ def verify_email(
         return {"message": "Email verified successfully. You can now log in."}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@auth_router.get("/email-verified")
+def check_email_verified(email: str) -> EmailVerifiedResponse:
+    """Check if the user's email has been verified."""
+    with database.get_session() as session:
+        user = (
+            session.query(model.AuthUser)
+            .filter(model.AuthUser.email == email)
+            .first()
+        )
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        return EmailVerifiedResponse(verified=user.email_verified)

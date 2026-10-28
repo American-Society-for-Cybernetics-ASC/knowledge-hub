@@ -92,3 +92,7 @@ export async function verifyEmail(token: string): Promise<void> {
     body: JSON.stringify({ token }),
   });
 }
+
+export async function checkEmailVerified(email: string): Promise<{ verified: boolean }> {
+  return await backendFetch<{ verified: boolean }>(`/auth/email-verified?email=${encodeURIComponent(email)}`);
+}
