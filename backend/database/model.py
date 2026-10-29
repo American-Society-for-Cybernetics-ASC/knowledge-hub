@@ -198,6 +198,7 @@ class AuthUser(Base):
 
     last_login = mapped_column(TZDateTime)
     hash_password = mapped_column(String)
+    email_verified = mapped_column(Boolean, default=False, nullable=False)
 
     currency: Mapped[Currency] = mapped_column(
         String, nullable=False, server_default=Currency.USD.value
@@ -380,7 +381,6 @@ class Newsletter(Base):
 
 class PasswordResetToken(Base):
     __tablename__ = "password_reset_tokens"
-
     id = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
     user_id = mapped_column(
         Integer, ForeignKey("auth_users.user_id", ondelete="CASCADE"), nullable=False
@@ -398,3 +398,11 @@ class GoogleOauthGrant(Base):
     refresh_token: Mapped[str]
     token: Mapped[str]
     scopes: Mapped[list[str]] = mapped_column(StringArray)
+
+class EmailVerificationToken(Base):
+    __tablename__ = "email_verification_tokens"
+    id = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = mapped_column(Integer, ForeignKey("auth_users.user_id", ondelete="CASCADE"), nullable=False)
+    token = mapped_column(String(64), unique=True, nullable=False)
+    expires_at = mapped_column(TZDateTime, nullable=False)
+    created_at = mapped_column(TZDateTime, server_default=func.now())
