@@ -61,6 +61,10 @@ class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
 
+    
+class VerifyEmailRequest(BaseModel):
+    token: str
+
 
 # Response schemas
 
@@ -81,6 +85,10 @@ class CurrentUserResponse(BaseModel):
     name: str | None
     totp_enabled: bool
     tier: str | None = None
+
+
+class EmailVerifiedResponse(BaseModel):
+    verified: bool
 
 
 # Endpoints
@@ -469,6 +477,8 @@ def delete_account(
         key="access_token", httponly=True, secure=True, samesite="strict"
     )
     return {"message": "Account deleted successfully."}
+
+
 @auth_router.post("/forgot-password")
 def forgot_password(
     req: ForgotPasswordRequest,
@@ -490,3 +500,30 @@ def reset_password(
         return {"message": "Password reset successfully. You can now log in."}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@auth_router.post("/verify-email")
+def verify_email(
+    req: VerifyEmailRequest,
+    module: Annotated[AuthModule, Depends(AuthModule)],
+) -> dict:
+    """Verifies a user's email address using a token sent to their inbox."""
+    try:
+        module.verify_email(token=req.token)
+        return {"message": "Email verified successfully. You can now log in."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@auth_router.get("/email-verified")
+def check_email_verified(email: str) -> EmailVerifiedResponse:
+    """Check if the user's email has been verified."""
+    with database.get_session() as session:
+        user = (
+            session.query(model.AuthUser)
+            .filter(model.AuthUser.email == email)
+            .first()
+        )
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        return EmailVerifiedResponse(verified=user.email_verified)
