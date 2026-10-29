@@ -2,48 +2,13 @@
 
 # Stops us from running startup scripts
 from pytest import MonkeyPatch
-from settings import SETTINGS
 
-with MonkeyPatch().context() as m:
-    m.setattr(SETTINGS, "testing", True)
-    from main import app
-
-from typing import Callable
-import uuid
-
-from mail.model import Email
-from database.payment_providers import MockPaymentProvider
-from .mock_mail_provider import MockMailManager
-import database
-from database import model
-from database.base import Base
-import auth_module
-from database.mail_providers import GmailAppPasswordMailProvider
-from mail import mail_module
-
-import pytest
-from fastapi import Request
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
-
-
-@pytest.fixture
-def test_server() -> TestClient:
-    """Returns a TestClient around the app from main.py"""
-    return TestClient(app)
-
-
-@pytest.fixture(autouse=True)
-def test_settings(monkeypatch):
-    """Override settings as needed for tests"""
-    with monkeypatch.context() as m:
-        m.setattr(SETTINGS, "testing", True)
-        m.setattr(
-            SETTINGS,
-            "secret_key",
-            """
+m = MonkeyPatch()
+m.setenv("TESTING", "True")
+m.setenv("LOCAL_DEPLOYMENT", "True")
+m.setenv(
+    "SECRET_KEY",
+    """
 MIIEpAIBAAKCAQEAx6Leb7pGwWXHnSPMPZmfoSX4W4F5I98QNqP3FH3FH4xPgH8O
 X7jHmN8NclxYTolv8JLWjxsl/MGnNkAgIo4HS6863vJyw/C12zfVtr7e+XaaCXdi
 B7ycTMWB/GmstQd9tiVR6O6wWch6IpohOmaKjHgcA43+rjqtyHAHe4C1oir8A4F8
@@ -70,11 +35,37 @@ GXAowr0CgYA4dwd199bs9oETfWIz+wd0UqyIy+MdHa0sZFYoY4dqNWruLVL3SfXO
 899Jlrtg6OYtBe/ugjUueTffDXKsIlSBo6wgKTUlWkUejDwNQEnlAGtuuWyc7BAI
 z7d7vzeVQ+gPg5K2DCHh6Y9TeZhRaDE4m/UYZOak5YUQu5zyzz7HBw==
 """,
-        )
-        m.setattr(
-            SETTINGS, "fernet_key", "DsitoKkQxZvA1C6LWR_uU_LnyH83S2CNv-w6qxqks50="
-        )
-        yield m
+)
+m.setenv("FERNET_KEY", "DsitoKkQxZvA1C6LWR_uU_LnyH83S2CNv-w6qxqks50=")
+m.setenv("CRON_SECRET", "local")
+
+from main import app
+
+from typing import Callable
+import uuid
+
+from mail.model import Email
+from database.payment_providers import MockPaymentProvider
+from .mock_mail_provider import MockMailManager
+import database
+from database import model
+from database.base import Base
+import auth_module
+from database.mail_providers import GmailAppPasswordMailProvider
+from mail import mail_module
+
+import pytest
+from fastapi import Request
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+
+@pytest.fixture
+def test_server() -> TestClient:
+    """Returns a TestClient around the app from main.py"""
+    return TestClient(app)
 
 
 # This is the default scope, but it must not be changed
@@ -149,11 +140,11 @@ def mock_payment_provider(mock_get_session) -> uuid.UUID:
 def mock_mail_manager(monkeypatch):
     manager = MockMailManager()
 
-    def mock_mail(mail: Email, provider: model.MailSender):
+    def mock_mail(session, mail: Email, provider: model.MailSender):
         if provider.id in manager.ids:
             manager.send_mail(mail)
             return
-        mail_module.handle_send_email(mail, provider)
+        mail_module.handle_send_email(session, mail, provider)
 
     with monkeypatch.context() as m:
         m.setattr("mail.mail_module.handle_send_email", mock_mail)

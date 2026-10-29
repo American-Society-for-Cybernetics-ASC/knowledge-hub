@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from auth_module import authorized
 from auth_module.model import PermissionTier
-from database.mail_providers import GmailAppPasswordMailProvider
+from database.mail_providers import GmailAppPasswordMailProvider, GmailOauthMailProvider
 from database.model import MailSender
 from utils import BaseModel
 import database
@@ -31,7 +31,6 @@ class ReadGmailAppPasswordMailProvider(BaseModel):
         MailProviderType.GMAIL_APP_PASSWORD
     )
     google_username: str
-    app_password: str
 
     @staticmethod
     def from_db_model(
@@ -39,11 +38,24 @@ class ReadGmailAppPasswordMailProvider(BaseModel):
     ) -> ReadGmailAppPasswordMailProvider:
         return ReadGmailAppPasswordMailProvider(
             google_username=option.google_username,
-            app_password=option.app_password,
+        )
+
+class ReadGmailOauthMailProvider(BaseModel):
+    provider_type: Literal[MailProviderType.GMAIL_OAUTH] = (
+        MailProviderType.GMAIL_OAUTH
+    )
+    google_username: str
+
+    @staticmethod
+    def from_db_model(
+        option: GmailOauthMailProvider,
+    ) -> ReadGmailOauthMailProvider:
+        return ReadGmailOauthMailProvider(
+            google_username=option.google_username,
         )
 
 
-type ReadMailProvider = ReadGmailAppPasswordMailProvider
+type ReadMailProvider = ReadGmailAppPasswordMailProvider | GmailOauthMailProvider
 
 
 class ReadMailSender(BaseModel):
@@ -87,8 +99,19 @@ class PostGmailAppPasswordMailProvider(BaseModel):
             google_username=self.google_username, app_password=self.app_password
         )
 
+class PostGmailOauthMailProvider(BaseModel):
+    provider_type: Literal[MailProviderType.GMAIL_OAUTH] = (
+        MailProviderType.GMAIL_OAUTH
+    )
+    google_username: str
 
-type PostMailProvider = PostGmailAppPasswordMailProvider
+    def to_db_model(self) -> GmailOauthMailProvider:
+        return GmailOauthMailProvider(
+            google_username=self.google_username
+        )
+
+
+type PostMailProvider = PostGmailAppPasswordMailProvider | PostGmailOauthMailProvider
 
 
 class PostMailSender(BaseModel):
@@ -125,8 +148,17 @@ class PatchGmailAppPasswordMailProvider(BaseModel):
         option.google_username = self.google_username or option.google_username
         option.app_password = self.app_password or option.app_password
 
+class PatchGmailOauthMailProvider(BaseModel):
+    provider_type: Literal[MailProviderType.GMAIL_OAUTH] = (
+        MailProviderType.GMAIL_OAUTH
+    )
+    google_username: str | None = None
 
-type PatchMailProvider = PatchGmailAppPasswordMailProvider
+    def patch_db_model(self, option: GmailAppPasswordMailProvider):
+        option.google_username = self.google_username or option.google_username
+
+
+type PatchMailProvider = PatchGmailAppPasswordMailProvider | PatchGmailOauthMailProvider
 
 
 class PatchMailSender(BaseModel):
@@ -176,6 +208,9 @@ def test_mail_provider(
         content="If you have received this email, then the mail provider was correctly configured",
     )
     try:
-        mail_module.handle_send_email(test_email, body.provider.to_db_model())
+        with database.with_transaction() as session:
+            mail_module.handle_send_email(
+                session, test_email, body.provider.to_db_model()
+            )
     except Exception as e:
         raise HTTPException(500, str(e))

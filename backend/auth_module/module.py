@@ -371,19 +371,13 @@ class AuthModule:
                 user_id=user.user_id,
                 token=token,
                 expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-                used=False
+                used=False,
             )
             session.add(reset_token)
             session.commit()
 
             frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
             reset_link = f"{frontend_url}/auth/reset-password?token={token}"
-
-            provider = session.query(model.MailSender).first()
-            if provider is None:
-                if SETTINGS.local_deployment:
-                    print(f"[DEV] No mail sender configured. Reset link for {email}: {reset_link}")
-                return
 
             reset_email = Email(
                 recipients=[email],
@@ -395,6 +389,14 @@ class AuthModule:
                     f"If you did not request this, you can safely ignore this email."
                 ),
             )
+
+            provider = session.query(model.MailSender).first()
+            if provider is None:
+                if SETTINGS.local_deployment:
+                    print(
+                        f"[DEV] No mail sender configured. Reset link for {email}: {reset_link}"
+                    )
+
             mail_module.send_mail(session, reset_email, provider)
 
     def reset_password(self, token: str, new_password: str) -> None:

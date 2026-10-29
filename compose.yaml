@@ -6,6 +6,11 @@ services:
       - backend/.env     
     environment:
       DATABASE_URL: postgresql+psycopg2://username:password@db:5432/database
+      CRON_SECRET: local
+      LOCAL_DEPLOYMENT: True
+      BACKEND_DOMAIN: http://localhost:8000
+      FRONTEND_DOMAIN: http://localhost:3000
+      OAUTHLIB_INSECURE_TRANSPORT: 1
     ports:
       - 8000:80
     links: # Allows the server to reach the database at host:port=db:5432

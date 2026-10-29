@@ -24,6 +24,7 @@ from members.model import ProfileContent, ProfileIdentity
 from email_templates.routes import email_templates_router
 from pages.routes import pages_router
 from newsletter.routes import newsletter_router
+from oauth.oauth_routes import oauth_router
 
 if SETTINGS.local_deployment and not SETTINGS.testing:
     with database.get_session() as session:
@@ -70,7 +71,6 @@ if SETTINGS.local_deployment and not SETTINGS.testing:
         session.commit()
 
 app = FastAPI(title="CKH API", version="0.1.0", root_path=SETTINGS.backend_root_path)
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # TODO: tighten this in production
@@ -95,3 +95,4 @@ app.include_router(audit_router)
 app.include_router(email_templates_router)
 app.include_router(pages_router)
 app.include_router(newsletter_router)
+app.include_router(oauth_router)
