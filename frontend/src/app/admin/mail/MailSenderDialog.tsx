@@ -427,7 +427,7 @@ function GmailOauthForm({
               <Link
                 component={"a"}
                 href={process.env.NEXT_PUBLIC_API_URL + "/oauth/google_begin"}
-                title="Register a new account"
+                title="Grant access to a google account"
                 target="_blank"
               >
                 <Add></Add>
