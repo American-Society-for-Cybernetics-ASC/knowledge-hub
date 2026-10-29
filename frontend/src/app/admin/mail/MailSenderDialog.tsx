@@ -11,7 +11,7 @@ import {
   ReadMailSender,
   TestMailProvider,
 } from "@/types/mail";
-import { Add, Info, PlusOne, Refresh } from "@mui/icons-material";
+import { Add, Info, Refresh } from "@mui/icons-material";
 import {
   Alert,
   Button,
@@ -53,8 +53,8 @@ export default function MailSenderDialog({
     PostMailProvider["provider_type"]
   >(base.provider?.provider_type || "gmail_app_password");
   const [provider, setProvider] = useState<PostMailProvider | undefined>();
-  const [name, setName] = useState<string>("");
-  const [description, setDescription] = useState<string>("");
+  const [name, setName] = useState<string | undefined>(undefined);
+  const [description, setDescription] = useState<string | undefined>(undefined);
 
   const [testing, setTesting] = useState<boolean>(false);
 
@@ -65,8 +65,9 @@ export default function MailSenderDialog({
   };
 
   const current: Partial<PostMailSender> = {
-    ...base,
-    ...dirty,
+    // I.e. once set to "", stop showing the original
+    name: dirty.name !== undefined ? dirty.name : base.name,
+    description: dirty.description !== undefined ? dirty.description : base.description,
     // base.provider isn't a valid PostMailProvider (sensitive fields aren't included)
     provider: dirty.provider,
   };
@@ -74,7 +75,7 @@ export default function MailSenderDialog({
   const isDirty = Object.values(dirty).some((p) => p !== undefined);
   const readyToCreate = provider !== undefined && name && description;
   const readyToPatch =
-    isDirty && (provider !== undefined || name || description);
+    isDirty && name !== "" && description != "";
 
   async function handleSubmit() {
     if (sender === "new" && readyToCreate) {
@@ -296,7 +297,7 @@ function GmailAppPasswordForm({
   setProvider,
 }: {
   baseProvider: ReadMailProvider | undefined;
-  setProvider: (value?: PostMailProvider) => void;
+  setProvider: (value: PostMailProvider | undefined) => void;
 }) {
   const asGmailAPProvider = (
     baseProvider && baseProvider.provider_type === "gmail_app_password"
@@ -307,7 +308,7 @@ function GmailAppPasswordForm({
   const [google_username, setGoogleUsername] = useState(
     asGmailAPProvider.google_username || "",
   );
-  const [app_password, setAppPassword] = useState("");
+  const [app_password, setAppPassword] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     const provider: PostMailProvider | undefined =
@@ -324,11 +325,14 @@ function GmailAppPasswordForm({
   return (
     <>
       <TextField
-        required
+        required={baseProvider === undefined}
         name="google_username"
         type="email"
         value={google_username}
         onChange={(e) => {
+            if (app_password === undefined) {
+              setAppPassword("");
+            }
           setGoogleUsername(e.target.value);
         }}
         label="Google Username (email)"
@@ -337,10 +341,16 @@ function GmailAppPasswordForm({
       <Grid container direction="row">
         <Grid size={11}>
           <TextField
-            required
+            required={baseProvider === undefined}
             type="password"
             name="app_password"
-            value={app_password}
+            // Indicate that it is currently filled out, even though we aren't allowed to know its current value
+            value={app_password === undefined ? "___________" : app_password}
+            onKeyDown={() => {
+              if (app_password === undefined) {
+                setAppPassword("");
+              }
+            }}
             onChange={(e) => {
               setAppPassword(e.target.value);
             }}
@@ -364,7 +374,7 @@ function GmailOauthForm({
   setProvider,
 }: {
   baseProvider: ReadMailProvider | undefined;
-  setProvider: (value?: PostMailProvider) => void;
+  setProvider: (value: PostMailProvider | undefined) => void;
 }) {
   const addError = useAddError();
   const { data, mutate } = useSWR<string[]>(
@@ -403,7 +413,7 @@ function GmailOauthForm({
     <>
       <Grid container direction="row">
         <Grid size={11}>
-          <FormControl fullWidth required>
+          <FormControl fullWidth required={baseProvider === undefined}>
             <InputLabel id="gmail-username-label">User</InputLabel>
             <Select
               labelId="gmail-username-label"
