@@ -90,8 +90,9 @@ class TZDateTime(TypeDecorator):
             value = value.replace(tzinfo=timezone.utc)
         return value
 
-
 class StringArray(TypeDecorator):
+    """Helper class that falls back to `;;` delimiter when not using Postgres"""
+
     impl = String
     cache_ok = True
     _default_type = String
