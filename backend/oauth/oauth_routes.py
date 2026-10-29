@@ -1,5 +1,5 @@
 from fastapi import APIRouter, FastAPI, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 import google_auth_oauthlib.flow  # type: ignore
 import google.oauth2.credentials
 import googleapiclient.discovery
@@ -57,7 +57,6 @@ def google_oauth_begin(request: Request, response: Response):
 def google_oauth_callback(request: Request):
     state = request.cookies.get("google_oauth_state")
     code_verifier = request.cookies.get("google_oauth_code_verifier")
-    print("STATE", state)
 
     app: FastAPI = request.app
     client_config = get_client_config(app)
@@ -94,9 +93,16 @@ def google_oauth_callback(request: Request):
             google_username=google_username,
             refresh_token=credentials.refresh_token,
             token=credentials.token,
-            granted_scopes_concatenated=credentials.scopes
+            scopes=credentials.scopes
         )
         session.add(grant)
 
-    return "Success. You can close this tab now."
-    
+    content = (
+"""
+Success. You can close this tab now.
+<script>
+    window.close();
+</script>
+"""
+    )
+    return HTMLResponse(content=content)

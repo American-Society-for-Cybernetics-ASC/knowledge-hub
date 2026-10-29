@@ -397,4 +397,4 @@ class GoogleOauthGrant(Base):
     google_username: Mapped[str] = mapped_column(primary_key=True)
     refresh_token: Mapped[str]
     token: Mapped[str]
-    granted_scopes_concatenated: Mapped[list[str]] = mapped_column(StringArray)
+    scopes: Mapped[list[str]] = mapped_column(StringArray)

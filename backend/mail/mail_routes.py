@@ -2,11 +2,12 @@ from typing import Literal
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
 from auth_module import authorized
 from auth_module.model import PermissionTier
 from database.mail_providers import GmailAppPasswordMailProvider, GmailOauthMailProvider
-from database.model import MailSender
+from database.model import GoogleOauthGrant, MailSender
 from utils import BaseModel
 import database
 from database.types import MailProviderType, PermissionCategory
@@ -55,7 +56,7 @@ class ReadGmailOauthMailProvider(BaseModel):
         )
 
 
-type ReadMailProvider = ReadGmailAppPasswordMailProvider | GmailOauthMailProvider
+type ReadMailProvider = ReadGmailAppPasswordMailProvider | ReadGmailOauthMailProvider
 
 
 class ReadMailSender(BaseModel):
@@ -94,7 +95,7 @@ class PostGmailAppPasswordMailProvider(BaseModel):
     google_username: str
     app_password: str
 
-    def to_db_model(self) -> GmailAppPasswordMailProvider:
+    def to_db_model(self, session: Session) -> GmailAppPasswordMailProvider:
         return GmailAppPasswordMailProvider(
             google_username=self.google_username, app_password=self.app_password
         )
@@ -105,9 +106,13 @@ class PostGmailOauthMailProvider(BaseModel):
     )
     google_username: str
 
-    def to_db_model(self) -> GmailOauthMailProvider:
+    def to_db_model(self, session: Session) -> GmailOauthMailProvider:
+        
+        google_oauth_grant = session.get(GoogleOauthGrant, self.google_username)
+        if google_oauth_grant is None or not "https://www.googleapis.com/auth/gmail.send" in google_oauth_grant.scopes:
+            raise ValueError("The given user hasn't consented for their account to be used to send emails")
         return GmailOauthMailProvider(
-            google_username=self.google_username
+            google_oauth_grant=google_oauth_grant
         )
 
 
@@ -119,8 +124,8 @@ class PostMailSender(BaseModel):
     description: str
     provider: PostMailProvider
 
-    def to_db_model(self) -> MailSender:
-        record = self.provider.to_db_model()
+    def to_db_model(self, session: Session) -> MailSender:
+        record = self.provider.to_db_model(session)
         record.name = self.name
         record.description = self.description
         return record
@@ -132,7 +137,7 @@ def post_mail_sender(
     _=Depends(authorized([PermissionCategory.MAIL], PermissionTier.manager)),
 ) -> ReadMailSender:
     with database.with_transaction() as session:
-        record = provider.to_db_model()
+        record = provider.to_db_model(session)
         session.add(record)
     return ReadMailSender.from_db_model(record)
 
@@ -155,6 +160,7 @@ class PatchGmailOauthMailProvider(BaseModel):
     google_username: str | None = None
 
     def patch_db_model(self, option: GmailAppPasswordMailProvider):
+        # TODO: verify scopes
         option.google_username = self.google_username or option.google_username
 
 
@@ -210,7 +216,15 @@ def test_mail_provider(
     try:
         with database.with_transaction() as session:
             mail_module.handle_send_email(
-                session, test_email, body.provider.to_db_model()
+                session, test_email, body.provider.to_db_model(session)
             )
     except Exception as e:
         raise HTTPException(500, str(e))
+
+
+@mail_router.get("/admin/oauth_users")
+def oauth_users(
+    _=Depends(authorized([PermissionCategory.MAIL], PermissionTier.manager)),
+) -> list[str]:
+    with database.get_session() as session:
+        return [grant.google_username for grant in session.query(GoogleOauthGrant) if "https://www.googleapis.com/auth/gmail.send" in grant.scopes]

@@ -62,7 +62,7 @@ def handle_send_email(session: Session, mail: Email, provider: model.MailSender)
             grant = provider.google_oauth_grant
             credentials = google.oauth2.credentials.Credentials(
                 refresh_token=grant.refresh_token,
-                scopes=grant.granted_scopes_concatenated,
+                scopes=grant.scopes,
                 token=grant.token,
                 client_id=SETTINGS.google_oauth_client_id,
                 client_secret=SETTINGS.google_oauth_client_secret,
@@ -86,4 +86,4 @@ def handle_send_email(session: Session, mail: Email, provider: model.MailSender)
             with session.begin_nested():
                 grant.refresh_token = credentials.refresh_token
                 grant.token = credentials.token
-                grant.granted_scopes_concatenated = credentials.granted_scopes
+                grant.scopes = credentials.granted_scopes
