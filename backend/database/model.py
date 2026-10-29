@@ -385,7 +385,6 @@ class PasswordResetToken(Base):
     used = mapped_column(Boolean, nullable=False, default=False)
     created_at = mapped_column(TZDateTime, server_default=func.now())
 
-
 class EmailVerificationToken(Base):
     __tablename__ = "email_verification_tokens"
     id = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
