@@ -21,6 +21,7 @@ dependencies = [
     "google-auth-httplib2",
     "httpx>=0.28.1",
     "google-auth-oauthlib>=1.5.0",
+    "alembic[tz]>=1.20.1",
 ]
 
 [dependency-groups]
@@ -42,3 +43,29 @@ follow_untyped_imports = true
 markers = [
     "logged_out",
 ]
+
+
+[tool.alembic]
+script_location = "%(here)s/alembic"
+file_template = "%%(year)d_%%(month).2d_%%(day).2d_%%(hour).2d%%(minute).2d-%%(rev)s_%%(slug)s"
+prepend_sys_path = ["."]
+timezone = "utc"
+
+# set to 'true' to run the environment during
+# the 'revision' command, regardless of autogenerate
+# revision_environment = false
+
+[[tool.alembic.post_write_hooks]]
+# lint with attempts to fix using "ruff" - use the module runner, against the "ruff" module
+name = "ruff"
+type = "module"
+module = "ruff"
+options = "format REVISION_SCRIPT_FILENAME"
+
+[[tool.alembic.post_write_hooks]]
+# lint with attempts to fix using "ruff" - use the module runner, against the "ruff" module
+name = "ruff"
+type = "module"
+module = "ruff"
+options = "check --fix REVISION_SCRIPT_FILENAME"
+
