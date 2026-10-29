@@ -1,8 +1,8 @@
-"""Initial revision
+"""Initial Revision
 
 Revision ID: 4fec13bc3724
 Revises:
-Create Date: 2026-10-29 07:24:53.938772+00:00
+Create Date: 2026-10-29 09:43:50.630743+00:00
 
 """
 
@@ -39,7 +39,7 @@ def upgrade() -> None:
     op.create_index(
         op.f("ix_auth_logs_auth_log_id"), "auth_logs", ["auth_log_id"], unique=False
     )
-    auth_user_table = op.create_table(
+    op.create_table(
         "auth_users",
         sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("name", sa.String(), nullable=True),
@@ -54,6 +54,7 @@ def upgrade() -> None:
         sa.Column("admin_locked", sa.Boolean(), nullable=True),
         sa.Column("last_login", database.types.TZDateTime(), nullable=True),
         sa.Column("hash_password", sa.String(), nullable=True),
+        sa.Column("email_verified", sa.Boolean(), nullable=False),
         sa.Column("currency", sa.String(), server_default="usd", nullable=False),
         sa.PrimaryKeyConstraint("user_id"),
     )
@@ -197,6 +198,30 @@ def upgrade() -> None:
     )
     op.create_index(
         op.f("ix_static_pages_slug"), "static_pages", ["slug"], unique=False
+    )
+    op.create_table(
+        "email_verification_tokens",
+        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
+        sa.Column("user_id", sa.Integer(), nullable=False),
+        sa.Column("token", sa.String(length=64), nullable=False),
+        sa.Column("expires_at", database.types.TZDateTime(), nullable=False),
+        sa.Column(
+            "created_at",
+            database.types.TZDateTime(),
+            server_default=sa.text("now()"),
+            nullable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["auth_users.user_id"], ondelete="CASCADE"
+        ),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("token"),
+    )
+    op.create_index(
+        op.f("ix_email_verification_tokens_id"),
+        "email_verification_tokens",
+        ["id"],
+        unique=False,
     )
     op.create_table(
         "mail_provider_gmail_app_password",
@@ -602,6 +627,10 @@ def downgrade() -> None:
     op.drop_table("members")
     op.drop_table("mail_provider_gmail_oauth")
     op.drop_table("mail_provider_gmail_app_password")
+    op.drop_index(
+        op.f("ix_email_verification_tokens_id"), table_name="email_verification_tokens"
+    )
+    op.drop_table("email_verification_tokens")
     op.drop_index(op.f("ix_static_pages_slug"), table_name="static_pages")
     op.drop_table("static_pages")
     op.drop_index(op.f("ix_payment_options_id"), table_name="payment_options")
