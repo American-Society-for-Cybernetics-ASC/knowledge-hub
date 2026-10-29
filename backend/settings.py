@@ -48,7 +48,6 @@ class Settings(BaseSettings):
     """Connection string for the production Supabase database"""
 
     backend_domain: str = ""
-    frontend_domain: str = ""
     backend_root_path: str = ""
     """Root path for if served behind a proxy"""
 

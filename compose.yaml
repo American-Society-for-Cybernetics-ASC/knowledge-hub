@@ -9,7 +9,6 @@ services:
       CRON_SECRET: local
       LOCAL_DEPLOYMENT: True
       BACKEND_DOMAIN: http://localhost:8000
-      FRONTEND_DOMAIN: http://localhost:3000
       OAUTHLIB_INSECURE_TRANSPORT: 1
     ports:
       - 8000:80
