@@ -1,3 +1,5 @@
+import typing
+
 import googleapiclient.discovery
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -87,3 +89,5 @@ def handle_send_email(session: Session, mail: Email, provider: model.MailSender)
                 grant.refresh_token = credentials.refresh_token
                 grant.token = credentials.token
                 grant.scopes = credentials.granted_scopes
+        case _:
+            typing.assert_never(provider.provider)

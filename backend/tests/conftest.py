@@ -1,15 +1,13 @@
 # Define global fixtures
 
 # Stops us from running startup scripts
-from pytest import MonkeyPatch
+import os
 
-m = MonkeyPatch()
-m.setenv("TESTING", "True")
-m.setenv("LOCAL_DEPLOYMENT", "True")
-m.setenv(
-    "SECRET_KEY",
-    """
-MIIEpAIBAAKCAQEAx6Leb7pGwWXHnSPMPZmfoSX4W4F5I98QNqP3FH3FH4xPgH8O
+os.environ["TESTING"] = "True"
+os.environ["LOCAL_DEPLOYMENT"] = "True"
+os.environ[
+    "SECRET_KEY"
+] = """MIIEpAIBAAKCAQEAx6Leb7pGwWXHnSPMPZmfoSX4W4F5I98QNqP3FH3FH4xPgH8O
 X7jHmN8NclxYTolv8JLWjxsl/MGnNkAgIo4HS6863vJyw/C12zfVtr7e+XaaCXdi
 B7ycTMWB/GmstQd9tiVR6O6wWch6IpohOmaKjHgcA43+rjqtyHAHe4C1oir8A4F8
 0aCqv+D4ANhSqLM3cqxrghcoUnSLzy8CiluMMUn+l6booC/CvF585diKFqnyAkxI
@@ -34,10 +32,9 @@ xOtRIsY/BHnGiJ3+c7SMFZzt6DaIwEF+3EZarSaMtiQ56DgC/qvev2Gqr0EwjQSK
 GXAowr0CgYA4dwd199bs9oETfWIz+wd0UqyIy+MdHa0sZFYoY4dqNWruLVL3SfXO
 899Jlrtg6OYtBe/ugjUueTffDXKsIlSBo6wgKTUlWkUejDwNQEnlAGtuuWyc7BAI
 z7d7vzeVQ+gPg5K2DCHh6Y9TeZhRaDE4m/UYZOak5YUQu5zyzz7HBw==
-""",
-)
-m.setenv("FERNET_KEY", "DsitoKkQxZvA1C6LWR_uU_LnyH83S2CNv-w6qxqks50=")
-m.setenv("CRON_SECRET", "local")
+"""
+os.environ["FERNET_KEY"] = "DsitoKkQxZvA1C6LWR_uU_LnyH83S2CNv-w6qxqks50="
+os.environ["CRON_SECRET"] = "local"
 
 from main import app
 

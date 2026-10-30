@@ -1,5 +1,6 @@
 import datetime
 from typing import Iterable
+import typing
 
 from membership import membership_module
 from database.types import CronJobType
@@ -50,6 +51,8 @@ def handle_get_cron_job_period(job: CronJobType) -> datetime.timedelta:
     match job:
         case CronJobType.DUES_REMINDERS:
             return datetime.timedelta(days=1)
+        case _:
+            typing.assert_never(job)
 
 
 def handle_get_cron_job_enabled(job: CronJobType) -> bool:
@@ -57,6 +60,8 @@ def handle_get_cron_job_enabled(job: CronJobType) -> bool:
     match job:
         case CronJobType.DUES_REMINDERS:
             return True
+        case _:
+            typing.assert_never(job)
 
 
 def handle_run_cron_job(session: Session, job: CronJobType):
@@ -64,3 +69,5 @@ def handle_run_cron_job(session: Session, job: CronJobType):
     match job:
         case CronJobType.DUES_REMINDERS:
             membership_module.send_membership_dues_reminders(session)
+        case _:
+            typing.assert_never(job)
