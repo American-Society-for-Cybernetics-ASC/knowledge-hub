@@ -7,6 +7,50 @@ import { register, confirmTOTP, checkEmailVerified } from "@/lib/api/auth";
 import InlineError from "@/components/layout/InlineError";
 import { getErrorMessage } from "@/lib/errors";
 
+// OWASP password requirements
+interface PasswordCheck {
+  label: string;
+  test: (pw: string) => boolean;
+}
+
+const PASSWORD_CHECKS: PasswordCheck[] = [
+  { label: "At least 8 characters", test: (pw) => pw.length >= 8 },
+  { label: "One uppercase letter (A–Z)", test: (pw) => /[A-Z]/.test(pw) },
+  { label: "One lowercase letter (a–z)", test: (pw) => /[a-z]/.test(pw) },
+  { label: "One number (0–9)", test: (pw) => /\d/.test(pw) },
+  {
+    label: "One special character (!@#$%…)",
+    test: (pw) => /[!@#$%^&*()_+\-=\[\]{};'\":\\|,.<>\/?`~]/.test(pw),
+  },
+];
+
+function PasswordStrengthHints({ password }: { password: string }) {
+  if (!password) return null;
+
+  return (
+    <ul className="mt-2 space-y-1">
+      {PASSWORD_CHECKS.map(({ label, test }) => {
+        const passed = test(password);
+        return (
+          <li key={label} className="flex items-center gap-1.5 text-xs">
+            <span
+              className={
+                passed ? "text-green-600" : "text-gray-400"
+              }
+            >
+              {passed ? "✓" : "○"}
+            </span>
+            <span className={passed ? "text-green-700" : "text-gray-500"}>
+              {label}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+
 export default function RegisterPage() {
   const router = useRouter();
   const [step, setStep] = useState<"register" | "check-email" | "totp-choice" | "totp">("register");
@@ -17,6 +61,7 @@ export default function RegisterPage() {
   const [totpCode, setTotpCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const allChecksPassed = PASSWORD_CHECKS.every(({ test }) => test(password));
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Poll for email verification
@@ -127,11 +172,13 @@ export default function RegisterPage() {
                 className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="••••••••"
               />
+              {/* Live OWASP password strength hints */}
+              <PasswordStrengthHints password={password} />
             </div>
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !allChecksPassed}
               className="w-full bg-blue-600 text-white py-2 rounded font-medium hover:bg-blue-700 disabled:opacity-50"
             >
               {loading ? "Creating account..." : "Create account"}
