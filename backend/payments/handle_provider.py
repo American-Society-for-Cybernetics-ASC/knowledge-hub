@@ -1,3 +1,5 @@
+import typing
+
 from payments.transactions._interface import TransactionInterface
 from payments.transactions.mock_transaction import MockTransaction
 from database.payment_providers import MockPaymentProvider, StripePaymentProvider
@@ -18,3 +20,5 @@ def handle_create_transaction(
         case PaymentProviderType.MOCK:
             assert isinstance(provider, MockPaymentProvider)
             return MockTransaction()
+        case _:
+            typing.assert_never(provider.provider)
