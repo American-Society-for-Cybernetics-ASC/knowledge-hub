@@ -12,8 +12,6 @@ class Settings(BaseSettings):
     Set to False if this deployment is a production deployment."""
     testing: bool = False
     """Set to true when tests are currently executing"""
-    called_alembic_from_main: bool = False
-    """Set to true when calling alembic script from main"""
 
     # google workspace
     google_workspace_admin_email: Optional[str] = None

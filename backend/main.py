@@ -29,7 +29,7 @@ if SETTINGS.local_deployment and not SETTINGS.testing:
     from alembic import command, config
 
     cfg = config.Config("alembic.ini", toml_file="pyproject.toml")
-    SETTINGS.called_alembic_from_main = True
+    cfg.set_main_option("called_alembic_from_main", "MARKER")
     command.upgrade(cfg, "head")
 
     with database.get_session() as session:

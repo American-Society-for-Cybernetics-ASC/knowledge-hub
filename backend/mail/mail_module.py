@@ -88,6 +88,6 @@ def handle_send_email(session: Session, mail: Email, provider: model.MailSender)
             with session.begin_nested():
                 grant.refresh_token = credentials.refresh_token
                 grant.token = credentials.token
-                grant.scopes = credentials.granted_scopes
+                grant.scopes = credentials.scopes
         case _:
             typing.assert_never(provider.provider)

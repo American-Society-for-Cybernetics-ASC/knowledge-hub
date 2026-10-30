@@ -11,7 +11,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Ensure we have all the tables known
-if not SETTINGS.called_alembic_from_main:
+if config.get_main_option("called_alembic_from_main") is None:
     from main import app as _
 target_metadata = Base.metadata
 
