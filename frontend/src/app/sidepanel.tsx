@@ -89,10 +89,10 @@ export default function SidePanel() {
           {/* Logged in users */}
           {isLoggedIn && (
             <>
-              <ListItemButton component={Link} href="/groups">
+              {/* <ListItemButton component={Link} href="/groups">
                 <ListItemText primary="Mailing Lists" />
-              </ListItemButton>
-              
+              </ListItemButton> */}
+
               <ListItemButton component={Link} href="/newsletters">
                 <ListItemText primary="Newsletters" />
               </ListItemButton>
@@ -113,8 +113,12 @@ export default function SidePanel() {
                 <ListItemText primary="Member Matching" />
               </ListItemButton>
 
+              <ListItemButton component={Link} href="/members">
+                <ListItemText primary="Member Search" />
+              </ListItemButton>
+
               <ListItemButton component={Link} href="/members/me">
-                <ListItemText primary="Profile" />
+                <ListItemText primary="Your Profile" />
               </ListItemButton>
 
               {/* Admin/moderator only */}

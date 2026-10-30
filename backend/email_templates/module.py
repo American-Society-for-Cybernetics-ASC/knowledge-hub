@@ -49,6 +49,12 @@ _TEMPLATES: list[EmailTemplateData] = [
         body="Hi {{name}},\n\nA reminder that your membership dues were due on {{date}}.\n\nBest regards,\nThe ASC Team",
         variables=["{{name}}", "{{date}}"],
     ),
+    EmailTemplateData(
+        name="New Newsletter",
+        subject="New Newsletter: {{title}}",
+        body="Hi,\n\nA new newsletter has been published: {{title}}.\nRead it at {{link}}.\n\nBest regards,\nThe ASC Team",
+        variables=["{{title}}", "{{link}}"],
+    ),
 ]
 TEMPLATES: dict[str, EmailTemplateData] = {data.name: data for data in _TEMPLATES}
 

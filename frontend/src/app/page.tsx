@@ -9,7 +9,7 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { label: "Groups", href: "/groups" },
+  // { label: "Groups", href: "/groups" },
   { label: "Membership", href: "/membership" },
   { label: "Notifications", href: "/notifications" },
   { label: "Admin", href: "/admin" },

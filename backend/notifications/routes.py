@@ -67,7 +67,7 @@ class ReadNotificationConfig(BaseModel):
 def get_notification_config(
     _=Depends(authorized([PermissionCategory.NOTIFICATIONS], PermissionTier.manager)),
 ):
-    with database.get_session() as session:
+    with database.with_transaction() as session:
         config = get_module_config(session, NotificationsConfig)
         return ReadNotificationConfig.from_db_model(config)
 

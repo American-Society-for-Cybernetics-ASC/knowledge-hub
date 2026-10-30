@@ -12,6 +12,7 @@ def get_module_config[T: ModuleConfigHelper](session: Session, cls: type[T]) -> 
         assert isinstance(config_record, cls)
         return config_record
     except NoResultFound:
-        new_config_record = cls.default()
-        session.add(new_config_record)
+        with session.begin_nested():
+            new_config_record = cls.default()
+            session.add(new_config_record)
         return new_config_record
