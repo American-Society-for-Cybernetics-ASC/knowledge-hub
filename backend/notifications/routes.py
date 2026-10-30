@@ -52,14 +52,18 @@ def mark_as_read(
 
 
 class ReadNotificationConfig(BaseModel):
-    email_provider_id: uuid.UUID | Literal[""]
+    transactional_email_provider_id: uuid.UUID | Literal[""]
+    promotional_email_provider_id: uuid.UUID | Literal[""]
 
     @staticmethod
     def from_db_model(config: NotificationsConfig) -> ReadNotificationConfig:
         return ReadNotificationConfig(
-            email_provider_id=""
-            if config.email_provider_id is None
-            else config.email_provider_id
+            transactional_email_provider_id=""
+            if config.transactional_email_provider_id is None
+            else config.transactional_email_provider_id,
+            promotional_email_provider_id=""
+            if config.promotional_email_provider_id is None
+            else config.promotional_email_provider_id,
         )
 
 
@@ -73,7 +77,8 @@ def get_notification_config(
 
 
 class PatchNotificationConfig(BaseModel):
-    email_provider_id: uuid.UUID | Literal[""] | None = None
+    transactional_email_provider_id: uuid.UUID | Literal[""] | None = None
+    promotional_email_provider_id: uuid.UUID | Literal[""] | None = None
 
 
 @notifications_router.patch("/config")
@@ -83,9 +88,16 @@ def patch_notification_config(
     with database.with_transaction() as session:
         config = get_module_config(session, NotificationsConfig)
 
-        if patch.email_provider_id == "":
-            config.email_provider_id = None
-        elif patch.email_provider_id is not None:
-            config.email_provider_id = patch.email_provider_id
+        if patch.transactional_email_provider_id == "":
+            config.transactional_email_provider_id = None
+        elif patch.transactional_email_provider_id is not None:
+            config.transactional_email_provider_id = (
+                patch.transactional_email_provider_id
+            )
+
+        if patch.promotional_email_provider_id == "":
+            config.promotional_email_provider_id = None
+        elif patch.promotional_email_provider_id is not None:
+            config.promotional_email_provider_id = patch.promotional_email_provider_id
 
         return ReadNotificationConfig.from_db_model(config)

@@ -115,8 +115,13 @@ def publish_newsletter(
 
         # Notify all users
         users = session.scalars(select(model.AuthUser)).all()
-        provider = get_module_config(session, NotificationsConfig).email_provider
-        subject, message = EmailTemplatesModule().render_template("New Newsletter", {"title": newsletter.name, "link":f"/newsletters/{newsletter_id}"})
+        provider = get_module_config(
+            session, NotificationsConfig
+        ).promotional_email_provider
+        subject, message = EmailTemplatesModule().render_template(
+            "New Newsletter",
+            {"title": newsletter.name, "link": f"/newsletters/{newsletter_id}"},
+        )
         for user in users:
             NotificationsModule().create_notification(
                 NotificationData(
@@ -124,7 +129,7 @@ def publish_newsletter(
                     subject=subject,
                     message=message,
                 ),
-                email_provider=provider, 
+                email_provider=provider,
             )
 
         return NewsletterResponse.model_validate_sqlalchemy(newsletter)

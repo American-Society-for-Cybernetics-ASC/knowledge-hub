@@ -8,6 +8,8 @@ from cryptography.hazmat.primitives import serialization
 import pyotp
 
 from audit_log.module import AuditLogModule
+from database.module_configs import NotificationsConfig
+from utils.module_config import get_module_config
 from database.types import PermissionCategory
 import database
 from database import model
@@ -398,7 +400,9 @@ class AuthModule:
                 ),
             )
 
-            provider = session.query(model.MailSender).first()
+            provider = get_module_config(
+                session, NotificationsConfig
+            ).transactional_email_provider
             if provider is None:
                 if SETTINGS.local_deployment:
                     print(
@@ -406,6 +410,7 @@ class AuthModule:
                     )
 
             mail_module.send_mail(session, reset_email, provider)
+            session.commit()
 
     def reset_password(self, token: str, new_password: str) -> None:
         """
@@ -455,13 +460,14 @@ class AuthModule:
             frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
             verify_link = f"{frontend_url}/auth/verify-email?token={token}"
 
-            provider = session.query(model.MailSender).first()
+            provider = get_module_config(
+                session, NotificationsConfig
+            ).transactional_email_provider
             if provider is None:
                 if SETTINGS.local_deployment:
                     print(
                         f"[DEV] No mail sender configured. Verify link for {email}: {verify_link}"
                     )
-                return
 
             verify_email = Email(
                 recipients=[email],

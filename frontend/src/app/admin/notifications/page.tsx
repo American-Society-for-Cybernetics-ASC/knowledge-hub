@@ -11,6 +11,7 @@ import {
   MenuItem,
   Select,
   Skeleton,
+  Stack,
   Typography,
 } from "@mui/material";
 import { useState } from "react";
@@ -44,7 +45,10 @@ function ConfigForm() {
     },
   );
 
-  const [email_provider_id, setMailSender] = useState<string | "" | undefined>(
+  const [transactional_email_provider_id, setTransactionalMailProvider] = useState<string | "" | undefined>(
+    undefined,
+  );
+  const [promotional_email_provider_id, setPromotionalMailProvider] = useState<string | "" | undefined>(
     undefined,
   );
 
@@ -52,19 +56,24 @@ function ConfigForm() {
     return <Skeleton />;
   }
   const dirty: Partial<NotificationsConfig> = {
-    email_provider_id,
+    transactional_email_provider_id,
+    promotional_email_provider_id
   };
   const isDirty = Object.values(dirty).some((p) => p !== undefined);
 
   const current: NotificationsConfig = {
-    email_provider_id:
-      dirty.email_provider_id === undefined
-        ? data.email_provider_id
-        : dirty.email_provider_id,
+    transactional_email_provider_id:
+      dirty.transactional_email_provider_id === undefined
+        ? data.transactional_email_provider_id
+        : dirty.transactional_email_provider_id,
+      promotional_email_provider_id: dirty.promotional_email_provider_id === undefined
+        ? data.promotional_email_provider_id
+        : dirty.promotional_email_provider_id,
   };
 
   function clear() {
-    setMailSender(undefined);
+    setPromotionalMailProvider(undefined);
+    setTransactionalMailProvider(undefined);
   }
   async function handleSubmit() {
     if (isDirty) {
@@ -84,14 +93,35 @@ function ConfigForm() {
   return (
     <>
       <form id="config-form" action={handleSubmit}>
+        <Stack spacing={2}>
         <FormControl fullWidth required>
-          <InputLabel id="email-sender-label">Email Sender</InputLabel>
+          <InputLabel id="transactional-email-sender-label">Transactional Email Sender</InputLabel>
           <Select
-            labelId="email-sender-label"
-            label="Email Sender"
-            value={current.email_provider_id || "---"}
+            labelId="transactional-email-sender-label"
+            label="Transactional Email Sender"
+            value={current.transactional_email_provider_id || "---"}
             onChange={(e) =>
-              setMailSender(e.target.value === "---" ? "" : e.target.value)
+              setTransactionalMailProvider(e.target.value === "---" ? "" : e.target.value)
+            }
+          >
+            <MenuItem value="---">
+              None (notifications will fall through!)
+            </MenuItem>
+            {(emailSenders || []).map((sender) => (
+              <MenuItem key={`sender-option-${sender.id}`} value={sender.id}>
+                {sender.name}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        <FormControl fullWidth required>
+          <InputLabel id="promotional-email-sender-label">Promotional Email Sender</InputLabel>
+          <Select
+            labelId="promotional-email-sender-label"
+            label="Promotional Email Sender"
+            value={current.promotional_email_provider_id || "---"}
+            onChange={(e) =>
+              setPromotionalMailProvider(e.target.value === "---" ? "" : e.target.value)
             }
           >
             <MenuItem value="---">
@@ -112,6 +142,7 @@ function ConfigForm() {
         >
           Save
         </Button>
+        </Stack>
       </form>
     </>
   );

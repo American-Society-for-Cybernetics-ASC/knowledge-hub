@@ -28,7 +28,7 @@ def get_failed_emails(session: Session) -> list[FailedEmail[Email]]:
 
 def send_mail(session: Session, mail: Email, provider: model.MailSender | None):
     """Attempt to send an email. Adds it to :class:`~database.model.FailedEmailTable` on failure"""
-    if not provider:
+    if provider is None:
         fail_mail(session, mail, "No email provider configured")
         return
 
