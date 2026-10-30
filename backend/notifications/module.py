@@ -5,6 +5,7 @@ from database import model
 from mail import mail_module
 from mail.model import Email
 from utils import BaseModel
+from utils.pagination import PageParams, paginate
 
 
 class NotificationData(BaseModel):
@@ -45,11 +46,10 @@ class NotificationsModule:
     def get_notifications(
         self,
         user_id: int,
+        params: PageParams,
         unread_only: bool = False,
-    ) -> list[model.Notification]:
-        """
-        To return a list of notification to a user.
-        """
+    ) -> tuple[list[model.Notification], int]:
+        """Return a sorted page and filtered total for a user's notifications."""
         with database.get_session() as session:
             query = select(model.Notification).where(
                 model.Notification.user_id == user_id
@@ -58,9 +58,13 @@ class NotificationsModule:
             if unread_only:
                 query = query.where(model.Notification.read == false())
 
-            query = query.order_by(model.Notification.created_at.desc())
-
-            return list(session.execute(query).scalars().all())
+            return paginate(
+                session,
+                query,
+                params,
+                {"created_at": model.Notification.created_at},
+                "created_at",
+            )
 
     def mark_as_read(self, notification_id: int) -> bool:
         """
