@@ -51,19 +51,15 @@ file_template = "%%(year)d_%%(month).2d_%%(day).2d_%%(hour).2d%%(minute).2d-%%(r
 prepend_sys_path = ["."]
 timezone = "utc"
 
-# set to 'true' to run the environment during
-# the 'revision' command, regardless of autogenerate
-# revision_environment = false
-
 [[tool.alembic.post_write_hooks]]
-# lint with attempts to fix using "ruff" - use the module runner, against the "ruff" module
+# Format revisions using ruff
 name = "ruff"
 type = "module"
 module = "ruff"
 options = "format REVISION_SCRIPT_FILENAME"
 
 [[tool.alembic.post_write_hooks]]
-# lint with attempts to fix using "ruff" - use the module runner, against the "ruff" module
+# Lint revisions using ruff
 name = "ruff"
 type = "module"
 module = "ruff"
