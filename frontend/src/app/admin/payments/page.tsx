@@ -1,17 +1,8 @@
 "use client";
 
+import DataTable from "@/components/ui/DataTable";
 import { backendFetch } from "@/lib/api/client";
-import {
-  Button,
-  Grid,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Typography,
-  Skeleton,
-} from "@mui/material";
+import { Button, Grid, Typography, Skeleton } from "@mui/material";
 import { useState } from "react";
 import useSWR from "swr";
 import PaymentOptionDialog from "./paymentOptionDialog";
@@ -85,33 +76,45 @@ function ConfigForm({
         </Grid>
 
         <Grid size={12}>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Name</TableCell>
-                <TableCell>Description</TableCell>
-                <TableCell>Provider</TableCell>
-                <TableCell>Edit</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {data.map((option) => (
-                <TableRow key={`payment-option-${option.id}`}>
-                  <TableCell>{option.name}</TableCell>
-                  <TableCell>{option.description}</TableCell>
-                  <TableCell>{option.provider.provider_type}</TableCell>
-                  <TableCell>
-                    <Button
-                      title={`Edit payment option: ${option.name}`}
-                      onClick={() => setOption(option)}
-                    >
-                      <Settings />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            rows={data}
+            rowKey={(option) => option.id}
+            columns={[
+              {
+                key: "name",
+                label: "Name",
+                sortable: true,
+                sortValue: (option) => option.name,
+                render: (option) => option.name,
+              },
+              {
+                key: "description",
+                label: "Description",
+                sortable: true,
+                sortValue: (option) => option.description,
+                render: (option) => option.description,
+              },
+              {
+                key: "provider",
+                label: "Provider",
+                sortable: true,
+                sortValue: (option) => option.provider.provider_type,
+                render: (option) => option.provider.provider_type,
+              },
+              {
+                key: "edit",
+                label: "Edit",
+                render: (option) => (
+                  <Button
+                    title={`Edit payment option: ${option.name}`}
+                    onClick={() => setOption(option)}
+                  >
+                    <Settings />
+                  </Button>
+                ),
+              },
+            ]}
+          />
         </Grid>
       </Grid>
     </>

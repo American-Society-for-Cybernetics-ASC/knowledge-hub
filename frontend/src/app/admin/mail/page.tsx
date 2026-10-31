@@ -6,17 +6,7 @@ import { FailedEmail, ReadMailSender } from "@/types/mail";
 import DataTable, { type Column } from "@/components/ui/DataTable";
 import { usePagedQuery } from "@/hooks/usePagedQuery";
 import { Settings } from "@mui/icons-material";
-import {
-  Button,
-  Grid,
-  Skeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Typography,
-} from "@mui/material";
+import { Button, Grid, Skeleton, Typography } from "@mui/material";
 import { useState } from "react";
 import useSWR from "swr";
 import MailSenderDialog from "./MailSenderDialog";
@@ -106,33 +96,45 @@ function ProviderForm() {
         </Grid>
 
         <Grid size={12}>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Name</TableCell>
-                <TableCell>Description</TableCell>
-                <TableCell>Provider</TableCell>
-                <TableCell>Edit</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {data.map((sender) => (
-                <TableRow key={`payment-option-${sender.id}`}>
-                  <TableCell>{sender.name}</TableCell>
-                  <TableCell>{sender.description}</TableCell>
-                  <TableCell>{sender.provider.provider_type}</TableCell>
-                  <TableCell>
-                    <Button
-                      title={`Edit mail sender: ${sender.name}`}
-                      onClick={() => setSender(sender)}
-                    >
-                      <Settings />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            rows={data}
+            rowKey={(sender) => sender.id}
+            columns={[
+              {
+                key: "name",
+                label: "Name",
+                sortable: true,
+                sortValue: (sender) => sender.name,
+                render: (sender) => sender.name,
+              },
+              {
+                key: "description",
+                label: "Description",
+                sortable: true,
+                sortValue: (sender) => sender.description,
+                render: (sender) => sender.description,
+              },
+              {
+                key: "provider",
+                label: "Provider",
+                sortable: true,
+                sortValue: (sender) => sender.provider.provider_type,
+                render: (sender) => sender.provider.provider_type,
+              },
+              {
+                key: "edit",
+                label: "Edit",
+                render: (sender) => (
+                  <Button
+                    title={`Edit mail sender: ${sender.name}`}
+                    onClick={() => setSender(sender)}
+                  >
+                    <Settings />
+                  </Button>
+                ),
+              },
+            ]}
+          />
         </Grid>
       </Grid>
     </>
