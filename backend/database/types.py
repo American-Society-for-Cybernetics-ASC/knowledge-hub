@@ -71,6 +71,7 @@ class DuesEmailStep(str, Enum):
 
 class CronJobType(str, Enum):
     DUES_REMINDERS = "dues_reminders"
+    DEACTIVATE_OVERDUE = "deactivate_overdue"
 
 
 class TZDateTime(TypeDecorator):

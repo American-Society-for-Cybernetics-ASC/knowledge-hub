@@ -4,6 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import contains_eager
 
@@ -11,6 +12,7 @@ from auth_module import authorized, user_id
 from auth_module.model import PermissionTier
 import database
 from membership import membership_module
+from database.module_configs import MembershipsConfig
 from database.types import PermissionCategory
 from database import get_session, model as dbmodel
 from .exceptions import (
@@ -24,6 +26,7 @@ from .model import ReadMemberType, ReadMember
 from payments.payment import ReadPayment
 from utils import BaseModel
 from utils.pagination import Page, PageParams, paginate
+from utils.module_config import get_module_config
 
 membership_router = APIRouter(prefix="/membership", tags=["membership"])
 
@@ -193,6 +196,41 @@ def patch_membership_type(
 
 
 # --- admin ---
+class ReadMembershipConfig(BaseModel):
+    auto_deactivate: bool
+    auto_deactivate_after_days: int
+
+
+class PatchMembershipConfig(BaseModel):
+    auto_deactivate: bool | None = None
+    auto_deactivate_after_days: int | None = Field(default=None, ge=0)
+
+
+@membership_router.get("/config")
+def get_membership_config(
+    _=Depends(authorized([PermissionCategory.MEMBERSHIP], PermissionTier.manager)),
+) -> ReadMembershipConfig:
+    # Persist the defaults if this is the first access to membership configuration.
+    with database.with_transaction() as session:
+        config = get_module_config(session, MembershipsConfig)
+        return ReadMembershipConfig.model_validate_sqlalchemy(config)
+
+
+@membership_router.patch("/config")
+def patch_membership_config(
+    patch: PatchMembershipConfig,
+    _=Depends(authorized([PermissionCategory.MEMBERSHIP], PermissionTier.manager)),
+) -> ReadMembershipConfig:
+    with database.with_transaction() as session:
+        config = get_module_config(session, MembershipsConfig)
+        # Check for None so disabling automation and a zero-day grace both work.
+        if patch.auto_deactivate is not None:
+            config.auto_deactivate = patch.auto_deactivate
+        if patch.auto_deactivate_after_days is not None:
+            config.auto_deactivate_after_days = patch.auto_deactivate_after_days
+        return ReadMembershipConfig.model_validate_sqlalchemy(config)
+
+
 class MembershipSummary(BaseModel):
     email: str
     display_name: str

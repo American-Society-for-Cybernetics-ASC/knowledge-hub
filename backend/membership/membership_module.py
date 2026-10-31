@@ -258,6 +258,21 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def deactivate_overdue_memberships(session: Session):
+    """Deactivate overdue memberships after the grace period."""
+    config = get_module_config(session, MembershipsConfig)
+    if not config.auto_deactivate:
+        return
+
+    cutoff = _now() - timedelta(days=config.auto_deactivate_after_days)
+    # Retain membership records and allow access until the grace period has passed
+    session.execute(
+        sqlalchemy.update(Member)
+        .where(Member.active, Member.due_date < cutoff)
+        .values(active=False)
+    )
+
+
 def send_membership_dues_reminders(session: Session):
     """For use in cron job"""
     now = _now()
