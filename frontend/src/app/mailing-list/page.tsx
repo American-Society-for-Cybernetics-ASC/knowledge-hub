@@ -24,7 +24,7 @@ import {
 export default function MailingListPage() {
     const addError = useContext(AddErrorContext);
 
-    const[updatingId, setUpdatingId] = useState<number | null>(null);
+    const [updatingId, setUpdatingId] = useState<number | null>(null);
 
     const {
         data: mailingLists,

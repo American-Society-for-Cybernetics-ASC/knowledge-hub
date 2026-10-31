@@ -19,6 +19,7 @@ import {
     kickMailingListMember,
     MailingList,
     MailingListMember,
+    registerMailingList,
 } from "@/lib/api/mailingList";
 
 export default function AdminMailingListPage() {
@@ -27,10 +28,12 @@ export default function AdminMailingListPage() {
     const[selectedId, setSelectedId] = useState<number | "">("");
     const [email, setEmail] = useState("");
     const[updating, setUpdating] = useState(false);
+    const[registerEmail, setRegisterEmail] = useState("");
 
     const {
         data: mailingLists,
         isLoading: mailingListLoading,
+        mutate: refreshMailingLists,
     } = useSWR<MailingList[]>(
         "/mailing-lists/",
         backendFetch,
@@ -79,6 +82,28 @@ export default function AdminMailingListPage() {
         }
     }
 
+    async function handleRegister() {
+        if(!registerEmail.trim()) {
+            return;
+        }
+
+        setUpdating(true);
+
+        try {
+            await registerMailingList(registerEmail.trim());
+            setRegisterEmail("");
+            await refreshMailingLists();
+        } catch (error) {
+            if (error instanceof Error) {
+                addError(error);
+            } else {
+                addError("An error occurred");
+            }
+        } finally {
+            setUpdating(false);
+        }
+    }
+
     async function handleKickMember(memberEmail: string) {
         if(!selectedId) {
             return;
@@ -113,6 +138,42 @@ export default function AdminMailingListPage() {
             >
                 Manage mailing list memberships
             </Typography>
+
+            <Box sx={{ mb: 4 }} >
+                <Typography variant="h6" sx={{ mb: 2 }}>
+                    Register Mailing List
+                </Typography>
+
+                <Box
+                    sx={{
+                        display: "flex",
+                        gap: 2,
+                    }}
+                >
+                    <TextField
+                        fullWidth
+                        type="email"
+                        label="Google Group Email"
+                        value={registerEmail}
+                        onChange={(event) =>
+                            setRegisterEmail(event.target.value)
+                        }
+                        onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                                handleRegister();
+                            }
+                        }}
+                    />
+
+                    <Button
+                        variant="contained"
+                        disabled={updating || !registerEmail.trim()}
+                        onClick={handleRegister}
+                    >
+                        Register
+                    </Button>
+                </Box>
+            </Box>
 
             {mailingListLoading ? (
                 <Skeleton height={60} />

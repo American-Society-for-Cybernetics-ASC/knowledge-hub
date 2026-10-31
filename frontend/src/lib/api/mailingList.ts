@@ -58,3 +58,10 @@ export async function kickMailingListMember(mailingListId: number, email: string
         },
     );
 }
+
+export async function registerMailingList(email: string): Promise<void> {
+    await backendFetch<void>(
+        `/mailing-lists/register?mailing_list_email=${encodeURIComponent(email)}`,
+        { method: "POST" },
+    );
+}
