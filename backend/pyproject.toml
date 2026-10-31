@@ -19,6 +19,7 @@ dependencies = [
     "google-api-python-client",
     "google-auth",
     "google-auth-httplib2",
+    "httpx>=0.28.1",
 ]
 
 [dependency-groups]
@@ -41,4 +42,5 @@ markers = [
     "logged_out",
     "integration: tests that communicate with external services",
 ]
+
 

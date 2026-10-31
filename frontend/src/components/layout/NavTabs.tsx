@@ -32,7 +32,7 @@ export function NavTabs({ links }: NavTabsProps) {
   const tabs = links.map((link) => LinkTab(link));
 
   return (
-    <Tabs value={usePathname()} role="navigation">
+    <Tabs value={usePathname()} role="navigation" variant="scrollable" scrollButtons="auto">
       {tabs}
     </Tabs>
   );

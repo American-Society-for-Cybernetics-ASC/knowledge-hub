@@ -8,6 +8,7 @@ from . import AuthModule, user_id, permissions, authorized
 from auth_module.model import Permissions, PermissionTier
 from database.types import PermissionCategory
 from typing import Optional
+from sqlalchemy import select
 
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
@@ -52,6 +53,19 @@ class GrantPermissionRequest(BaseModel):
     category: Optional[PermissionCategory] = None
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+    
+class VerifyEmailRequest(BaseModel):
+    token: str
+
+
 # Response schemas
 
 
@@ -71,6 +85,10 @@ class CurrentUserResponse(BaseModel):
     name: str | None
     totp_enabled: bool
     tier: str | None = None
+
+
+class EmailVerifiedResponse(BaseModel):
+    verified: bool
 
 
 # Endpoints
@@ -299,13 +317,17 @@ def list_users(
                 "user_id": u.user_id,
                 "email": u.email,
                 "name": u.name,
-                "tier": Permissions.model_validate(u.permissions).tier.value
+                "tier": Permissions.model_validate(u.permissions).tier.value  # type: ignore
                 if u.permissions and Permissions.model_validate(u.permissions).tier
                 else None,
                 "children": {
                     k: {"tier": v.tier.value if v.tier else None}
-                    for k, v in Permissions.model_validate(u.permissions).children.items()
-                } if u.permissions else {}
+                    for k, v in Permissions.model_validate(
+                        u.permissions
+                    ).children.items()
+                }
+                if u.permissions
+                else {},
             }
             for u in users
         ]
@@ -324,19 +346,35 @@ def grant_permission(
 
     # Validate the tier being granted
     if req.category:
-        # Granting category specific permissions. 
-        if not current_permissions.includes([req.category.value], PermissionTier.manager):
-            raise HTTPException(status_code=403, detail=f"You do not have manager permissions for {req.category.value}")
-        if req.tier == PermissionTier.adminstrator and not current_permissions.includes([req.category.value], PermissionTier.adminstrator):
-            raise HTTPException(status_code=403, detail="Cannot grant administrator in a category you are not administrator of")
-    else: 
+        # Granting category specific permissions.
+        if not current_permissions.includes(
+            [req.category.value], PermissionTier.manager
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=f"You do not have manager permissions for {req.category.value}",
+            )
+        if req.tier == PermissionTier.adminstrator and not current_permissions.includes(
+            [req.category.value], PermissionTier.adminstrator
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Cannot grant administrator in a category you are not administrator of",
+            )
+    else:
         # Granting global permissions
         if req.tier == PermissionTier.adminstrator:
             if not current_permissions.includes([], PermissionTier.adminstrator):
-                raise HTTPException(status_code=403, detail="Only administrators can grant administrator permissions")
+                raise HTTPException(
+                    status_code=403,
+                    detail="Only administrators can grant administrator permissions",
+                )
         elif req.tier == PermissionTier.manager or req.tier == PermissionTier.moderator:
             if not current_permissions.includes([], PermissionTier.manager):
-                raise HTTPException(status_code=403, detail="Only managers or administrators can grant moderator permissions")
+                raise HTTPException(
+                    status_code=403,
+                    detail="Only managers or administrators can grant moderator permissions",
+                )
 
     with database.get_session() as session:
         user = session.get(model.AuthUser, target_user_id)
@@ -346,10 +384,19 @@ def grant_permission(
         # Prevent changing permissions of a higher-tier user
         if user.permissions and not req.category:
             target_perms = Permissions.model_validate(user.permissions)
-            if target_perms.tier == PermissionTier.adminstrator and req.tier != PermissionTier.adminstrator:
-                raise HTTPException(status_code=403, detail="Cannot demote an administrator")
+            if (
+                target_perms.tier == PermissionTier.adminstrator
+                and req.tier != PermissionTier.adminstrator
+            ):
+                raise HTTPException(
+                    status_code=403, detail="Cannot demote an administrator"
+                )
 
-        current_perms = Permissions.model_validate(user.permissions) if user.permissions else Permissions()
+        current_perms = (
+            Permissions.model_validate(user.permissions)
+            if user.permissions
+            else Permissions()
+        )
 
         if req.category:
             # Set permissions for specific categories
@@ -359,15 +406,18 @@ def grant_permission(
             new_perms = Permissions(tier=current_perms.tier, children=children)
         else:
             # Set global tier
-            new_perms = Permissions(tier=req.tier, children=dict(current_perms.children))
+            new_perms = Permissions(
+                tier=req.tier, children=dict(current_perms.children)
+            )
 
         user.permissions = new_perms.model_dump(mode="json")
         session.commit()
 
     return {"message": f"Permission {req.tier} granted successfully."}
 
+
 @auth_router.post("/logout")
-def logout (response: Response) -> dict:
+def logout(response: Response) -> dict:
     """
     logs out the current user by clearing the JWT cookie.
     """
@@ -378,3 +428,102 @@ def logout (response: Response) -> dict:
         samesite="strict",
     )
     return {"message": "Logged out successfully."}
+
+
+@auth_router.delete("/me")
+def delete_account(
+    current_user_id: Annotated[int | None, Depends(user_id)],
+    response: Response,
+) -> dict:
+    """Delete the authenticated user's account and all associated data"""
+    if current_user_id is None:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    with database.get_session() as session:
+        user = session.get(model.AuthUser, current_user_id)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        # Delete member-related data first
+        member = session.scalars(
+            select(model.Member).where(model.Member.user_id == current_user_id)
+        ).first()
+        if member:
+            session.delete(member)
+
+        # Delete notifications
+        notifications = session.scalars(
+            select(model.Notification).where(
+                model.Notification.user_id == current_user_id
+            )
+        ).all()
+        for n in notifications:
+            session.delete(n)
+
+        # Delete membership applications
+        applications = session.scalars(
+            select(model.MembershipApplication).where(
+                model.MembershipApplication.user_id == current_user_id
+            )
+        ).all()
+        for a in applications:
+            session.delete(a)
+
+        # Finally delete the user
+        session.delete(user)
+        session.commit()
+
+    response.delete_cookie(
+        key="access_token", httponly=True, secure=True, samesite="strict"
+    )
+    return {"message": "Account deleted successfully."}
+
+
+@auth_router.post("/forgot-password")
+def forgot_password(
+    req: ForgotPasswordRequest,
+    module: Annotated[AuthModule, Depends(AuthModule)],
+) -> dict:
+    """Sends a reset email if the email is registered."""
+    module.forgot_password(email=req.email)
+    return {"message": "If the email is registered, a reset link has been sent."}
+
+
+@auth_router.post("/reset-password")
+def reset_password(
+    req: ResetPasswordRequest,
+    module: Annotated[AuthModule, Depends(AuthModule)],
+) -> dict:
+    """Resets password using a valid token."""
+    try:
+        module.reset_password(token=req.token, new_password=req.new_password)
+        return {"message": "Password reset successfully. You can now log in."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@auth_router.post("/verify-email")
+def verify_email(
+    req: VerifyEmailRequest,
+    module: Annotated[AuthModule, Depends(AuthModule)],
+) -> dict:
+    """Verifies a user's email address using a token sent to their inbox."""
+    try:
+        module.verify_email(token=req.token)
+        return {"message": "Email verified successfully. You can now log in."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@auth_router.get("/email-verified")
+def check_email_verified(email: str) -> EmailVerifiedResponse:
+    """Check if the user's email has been verified."""
+    with database.get_session() as session:
+        user = (
+            session.query(model.AuthUser)
+            .filter(model.AuthUser.email == email)
+            .first()
+        )
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        return EmailVerifiedResponse(verified=user.email_verified)

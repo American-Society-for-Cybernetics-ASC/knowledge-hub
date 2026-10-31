@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { register, confirmTOTP } from "@/lib/api/auth";
+import { register, confirmTOTP, checkEmailVerified } from "@/lib/api/auth";
+import InlineError from "@/components/layout/InlineError";
+import { getErrorMessage } from "@/lib/errors";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [step, setStep] = useState<"register" | "totp-choice" | "totp">(
-    "register",
-  );
+  const [step, setStep] = useState<"register" | "check-email" | "totp-choice" | "totp">("register");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -17,6 +17,28 @@ export default function RegisterPage() {
   const [totpCode, setTotpCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Poll for email verification
+  useEffect(() => {
+    if (step !== "check-email") return;
+
+    pollRef.current = setInterval(async () => {
+      try {
+        const result = await checkEmailVerified(email);
+        if (result.verified) {
+          clearInterval(pollRef.current!);
+          setStep("totp-choice");
+        }
+      } catch {
+        // silently ignore poll errors
+      }
+    }, 3000);
+
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, [step, email]);
 
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
@@ -30,13 +52,9 @@ export default function RegisterPage() {
         display_name: displayName,
       });
       setQrUri(response.qr_uri);
-      setStep("totp-choice");
+      setStep("check-email");
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("Registration failed. Please try again.");
-      }
+      setError(getErrorMessage(err, "Registration failed. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -51,11 +69,7 @@ export default function RegisterPage() {
       await confirmTOTP({ email, code: totpCode });
       router.push("/auth/login");
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("Invalid code. Please try again.");
-      }
+      setError(getErrorMessage(err, "Invalid code. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -70,11 +84,7 @@ export default function RegisterPage() {
             Create your account
           </h1>
 
-          {error && (
-            <div className="bg-red-50 text-red-700 p-3 rounded mb-4 text-sm">
-              {error}
-            </div>
-          )}
+          <InlineError message={error} />
 
           <form onSubmit={handleRegister} className="space-y-4">
             <div>
@@ -142,6 +152,27 @@ export default function RegisterPage() {
     );
   }
 
+  if (step === "check-email") {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="max-w-md w-full bg-white rounded-lg shadow p-8 text-center">
+          <h1 className="text-2xl font-bold mb-2">
+            Check your email
+          </h1>
+          <p className="text-sm text-gray-600 mb-4">
+            We sent a verification link to <strong>{email}</strong>. Click the link to verify your email address.
+          </p>
+          <p className="text-sm text-gray-500">
+            This page will automatically continue once your email is verified.
+          </p>
+          <div className="mt-6 flex justify-center">
+            <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // step === "totp-choice"
   if (step === "totp-choice") {
     return (
@@ -154,7 +185,6 @@ export default function RegisterPage() {
             Would you like to enable two-factor authentication? You can always
             enable it later from your profile settings.
           </p>
-
           <div className="space-y-3">
             <button
               onClick={() => setStep("totp")}
@@ -185,11 +215,7 @@ export default function RegisterPage() {
           Scan the QR code below with your authenticator app
         </p>
 
-        {error && (
-          <div className="bg-red-50 text-red-700 p-3 rounded mb-4 text-sm">
-            {error}
-          </div>
-        )}
+        <InlineError message={error} />
 
         <div className="flex justify-center mb-6">
           <img

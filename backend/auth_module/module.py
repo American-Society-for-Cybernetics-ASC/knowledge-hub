@@ -12,6 +12,11 @@ from database.types import PermissionCategory
 import database
 from database import model
 from settings import SETTINGS
+import os
+import secrets
+from mail import mail_module
+from mail.model import Email
+from sqlalchemy import update as sql_update
 
 ph = PasswordHasher()
 
@@ -74,6 +79,7 @@ class AuthModule:
 
             # Create new user
             new_user = model.AuthUser(
+                name=display_name,
                 email=email,
                 hash_password=hashed_password,
                 totp_secret=encrypted_secret,
@@ -92,6 +98,8 @@ class AuthModule:
             totp = pyotp.TOTP(totp_secret)
             qr_uri = totp.provisioning_uri(name=email, issuer_name="CKH ASC")
 
+            self.send_verification_email(new_user.user_id, email)
+            
             return qr_uri
 
     def get_totp_setup(self, email: str) -> str:
@@ -178,6 +186,10 @@ class AuthModule:
             if user.admin_locked:
                 raise ValueError("Account locked. Please contact an administrator.")
 
+            # Check if email verified
+            if not user.email_verified:
+                raise ValueError("Please verify your email address before logging in. Check your inbox.")
+            
             # Check temporary lockout
             if user.locked_until and user.locked_until > datetime.now(timezone.utc):
                 raise ValueError("Account temporarily locked. Please try again later.")
@@ -338,3 +350,151 @@ class AuthModule:
 
             user.totp_enabled = False
             session.commit()
+
+    def forgot_password(self, email: str) -> None:
+        """
+        Generates a password reset token and sends a reset email.
+        """
+        with database.get_session() as session:
+            user = (
+                session.query(model.AuthUser)
+                .filter(model.AuthUser.email == email)
+                .first()
+            )
+            if not user:
+                return
+
+            # Invalidate any existing unused tokens for this user
+            session.execute(
+                sql_update(model.PasswordResetToken)
+                .where(model.PasswordResetToken.user_id == user.user_id)
+                .where(model.PasswordResetToken.used == False)
+                .values(used=True)
+            )
+
+            token = secrets.token_urlsafe(48)
+            reset_token = model.PasswordResetToken(
+                user_id=user.user_id,
+                token=token,
+                expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+                used=False
+            )
+            session.add(reset_token)
+            session.commit()
+
+            frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
+            reset_link = f"{frontend_url}/auth/reset-password?token={token}"
+
+            provider = session.query(model.MailSender).first()
+            if provider is None:
+                if SETTINGS.local_deployment:
+                    print(f"[DEV] No mail sender configured. Reset link for {email}: {reset_link}")
+                return
+
+            reset_email = Email(
+                recipients=[email],
+                subject="Reset your password",
+                content=(
+                    f"Hi,\n\n"
+                    f"You requested a password reset for your account.\n\n"
+                    f"{reset_link}\n\n"
+                    f"If you did not request this, you can safely ignore this email."
+                ),
+            )
+            mail_module.send_mail(session, reset_email, provider)
+
+    def reset_password(self, token: str, new_password: str) -> None:
+        """
+        Resets the user's password using a valid reset token.
+        """
+        with database.get_session() as session:
+            reset_token = (
+                session.query(model.PasswordResetToken)
+                .filter(model.PasswordResetToken.token == token)
+                .first()
+            )
+
+            if not reset_token:
+                raise ValueError("Invalid or expired reset token")
+            if reset_token.used:
+                raise ValueError("Reset token has already been used")
+            if reset_token.expires_at < datetime.now(timezone.utc):
+                raise ValueError("Reset token has expired")
+
+            user = session.get(model.AuthUser, reset_token.user_id)
+            if not user:
+                raise ValueError("User not found")
+
+            user.hash_password = ph.hash(new_password)
+            reset_token.used = True
+            session.commit()
+
+            AuditLogModule().post_audit(
+                PermissionCategory.AUTH,
+                f"Password reset completed for {user.email}",
+            )
+
+    def send_verification_email(self, user_id: int, email: str) -> None:
+        """
+        Generates an email verification token and sends a verification email.
+        """
+        with database.get_session() as session:
+            token = secrets.token_urlsafe(48)
+            verification_token = model.EmailVerificationToken(
+                user_id=user_id,
+                token=token,
+                expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+            )
+            session.add(verification_token)
+            session.commit()
+
+            frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
+            verify_link = f"{frontend_url}/auth/verify-email?token={token}"
+
+            provider = session.query(model.MailSender).first()
+            if provider is None:
+                if SETTINGS.local_deployment:
+                    print(f"[DEV] No mail sender configured. Verify link for {email}: {verify_link}")
+                return
+
+            verify_email = Email(
+                recipients=[email],
+                subject="Verify your email address",
+                content=(
+                    f"Hi,\n\n"
+                    f"Please verify your email address by clicking the link below:\n\n"
+                    f"{verify_link}\n\n"
+                    f"This link expires in 24 hours.\n\n"
+                    f"If you did not create an account, you can safely ignore this email."
+                ),
+            )
+            mail_module.send_mail(session, verify_email, provider)
+
+    def verify_email(self, token: str) -> None:
+        """
+        Verifies a user's email address using the provided token.
+        """
+        with database.get_session() as session:
+            verification_token = (
+                session.query(model.EmailVerificationToken)
+                .filter(model.EmailVerificationToken.token == token)
+                .first()
+            )
+
+            if not verification_token:
+                raise ValueError("Invalid or expired verification token")
+            if verification_token.expires_at < datetime.now(timezone.utc):
+                raise ValueError("Verification token has expired")
+
+            user = session.get(model.AuthUser, verification_token.user_id)
+            if not user:
+                raise ValueError("User not found")
+
+            user.email_verified = True
+            session.delete(verification_token)
+            session.commit()
+
+            AuditLogModule().post_audit(
+                PermissionCategory.AUTH,
+                f"Email verified for {user.email}",
+            )
