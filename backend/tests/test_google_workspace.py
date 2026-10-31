@@ -219,17 +219,25 @@ def test_google_service_builds():
 
     print("\nGoogle Cloud Identity API client created successfully")
 
-#TODO: Enable live integration once service account has required permissions to access groups
 @pytest.mark.integration
-@pytest.mark.skip(reason="Awaiting required permissions")
 def test_get_mailing_list_live():
     provider = GoogleWorkspaceMailingListProvider.from_env()
 
-    mailing_list = provider.get_by_email(
-        "..."
-    )
+    mailing_list = provider.get_by_email("ckh@asc-cybernetics.org")
 
     assert mailing_list is not None
     assert mailing_list.email is not None
 
     print(f"\nSuccessfully retrieved {mailing_list.name} and {mailing_list.email}")
+
+@pytest.mark.integration
+def test_get_member_live():
+    provider = GoogleWorkspaceMailingListProvider.from_env()
+
+    mailing_list = provider.get_by_email("ckh@asc-cybernetics.org")
+    assert mailing_list is not None
+
+    members = provider.get_members(mailing_list)
+    assert isinstance(members, list)
+
+    print(f"\nSuccessfully retrieved {len(members)} members")
