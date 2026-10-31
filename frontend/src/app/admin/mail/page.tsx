@@ -3,6 +3,8 @@
 import { useAddError } from "@/components/layout/ErrorContext";
 import { backendFetch } from "@/lib/api/client";
 import { FailedEmail, ReadMailSender } from "@/types/mail";
+import DataTable, { type Column } from "@/components/ui/DataTable";
+import { usePagedQuery } from "@/hooks/usePagedQuery";
 import { Settings } from "@mui/icons-material";
 import {
   Button,
@@ -31,41 +33,36 @@ export default function Page() {
 }
 
 function DeadLetters() {
-  const addError = useAddError();
-  const { data } = useSWR<FailedEmail[]>("/mail/failed", backendFetch, {
-    onError: addError,
+  // Query the failed emails API
+  const query = usePagedQuery<FailedEmail>("/mail/failed", {}, {
+    sort: "last_sent",
+    order: "desc",
   });
-
-  if (!data) {
-    return <Skeleton />;
-  }
+  // Define the cols for the failed emails table
+  const columns: Column<FailedEmail>[] = [
+    {
+      key: "last_sent",
+      label: "Last Sent",
+      sortable: true,
+      render: (email) => new Date(email.last_sent).toISOString(),
+    },
+    { key: "retries", label: "Retries", render: (email) => email.retries },
+    { key: "subject", label: "Subject", render: (email) => email.email.subject },
+    { key: "sender", label: "Sender", render: (email) => email.email.sender },
+    {
+      key: "recipients",
+      label: "Recipients",
+      render: (email) => email.email.recipients.join("\n"),
+    },
+  ];
 
   return (
-    <Table>
-      <TableHead>
-        <TableRow>
-          <TableCell>Last Sent</TableCell>
-          <TableCell>Retries</TableCell>
-          <TableCell>Subject</TableCell>
-          <TableCell>Sender</TableCell>
-          <TableCell>Recipients</TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {data.map((email) => {
-          const last_sent = new Date(email.last_sent);
-          return (
-            <TableRow key={email.id}>
-              <TableCell>{last_sent.toISOString()}</TableCell>
-              <TableCell>{email.retries}</TableCell>
-              <TableCell>{email.email.subject}</TableCell>
-              <TableCell>{email.email.sender}</TableCell>
-              <TableCell>{email.email.recipients.join("\n")}</TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+    <DataTable
+      columns={columns}
+      query={query}
+      rowKey={(email) => email.id}
+      emptyMessage="No failed emails."
+    />
   );
 }
 
