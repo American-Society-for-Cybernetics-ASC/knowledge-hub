@@ -258,6 +258,7 @@ def get_memberships(
     params: Annotated[PageParams, Depends()],
     member_type: UUID | None = None,
     active: bool | None = None,
+    overdue: bool | None = None,
     _=Depends(authorized([PermissionCategory.MEMBERSHIP], PermissionTier.manager)),
 ) -> Page[MembershipSummary]:
     with database.get_session() as session:
@@ -271,6 +272,13 @@ def get_memberships(
             stmt = stmt.where(dbmodel.Member.member_type_id == member_type)
         if active is not None:
             stmt = stmt.where(dbmodel.Member.active == active)
+        if overdue is not None:
+            now = membership_module._now()
+            # Filter before pagination so total reflects all matching members
+            if overdue:
+                stmt = stmt.where(dbmodel.Member.active, dbmodel.Member.due_date < now)
+            else:
+                stmt = stmt.where(dbmodel.Member.due_date >= now)
 
         # Query the auth_users table
         display_name = func.coalesce(

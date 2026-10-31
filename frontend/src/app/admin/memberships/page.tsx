@@ -34,6 +34,7 @@ export default function Page() {
 function MembershipList() {
   const [memberType, setMemberType] = useState("");
   const [active, setActive] = useState("");
+  const [overdue, setOverdue] = useState("");
   
   // Query the member types API
   const { data: memberTypes } = useSWR<MemberType[]>(
@@ -43,7 +44,7 @@ function MembershipList() {
   // Query the memberships API
   const query = usePagedQuery<MembershipSummary>(
     "/membership/admin/members",
-    { member_type: memberType, active },
+    { member_type: memberType, active, overdue },
     { sort: "name" },
   );
 
@@ -80,6 +81,20 @@ function MembershipList() {
             <MenuItem value="">All statuses</MenuItem>
             <MenuItem value="true">Active</MenuItem>
             <MenuItem value="false">Inactive</MenuItem>
+          </Select>
+        </FormControl>
+        <FormControl size="small" sx={{ minWidth: 160 }}>
+          <InputLabel id="membership-overdue-label">Overdue status</InputLabel>
+          <Select
+            labelId="membership-overdue-label"
+            id="membership-overdue"
+            label="Overdue status"
+            value={overdue}
+            onChange={(event) => setOverdue(event.target.value)}
+          >
+            <MenuItem value="">All</MenuItem>
+            <MenuItem value="true">Overdue</MenuItem>
+            <MenuItem value="false">Not overdue</MenuItem>
           </Select>
         </FormControl>
       </div>
