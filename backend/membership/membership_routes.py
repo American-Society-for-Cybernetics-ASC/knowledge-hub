@@ -196,6 +196,19 @@ def patch_membership_type(
 
 
 # --- admin ---
+@membership_router.post("/member/{member_id}/deactivate")
+def deactivate_member(
+    member_id: int,
+    _=Depends(authorized([PermissionCategory.MEMBERSHIP], PermissionTier.manager)),
+):
+    """Allow membership managers and administrators to deactivate a member."""
+    try:
+        with database.with_transaction() as session:
+            membership_module.deactivate_member(session, member_id)
+    except NotACurrentMemberError:
+        raise HTTPException(400, "Not a current member")
+
+
 class ReadMembershipConfig(BaseModel):
     auto_deactivate: bool
     auto_deactivate_after_days: int

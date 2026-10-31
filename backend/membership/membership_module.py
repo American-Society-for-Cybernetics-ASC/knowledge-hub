@@ -169,12 +169,17 @@ def create_membership(
     member_type = session.get(MemberType, membership_type_id)
 
     with session.begin_nested():
-        member = Member(
-            user_id=user_id,
-            due_date=datetime.now(timezone.utc) + duration,
-            member_type=member_type,
-        )
-        session.add(member)
+        # Reuse an inactive row to preserve its profile and other relationships
+        member = get_member(session, user_id)
+        if member is None:
+            member = Member(user_id=user_id)
+            session.add(member)
+
+        member.active = True
+        member.due_date = datetime.now(timezone.utc) + duration
+        member.member_type = member_type
+        member.cancelling = False
+        member.dues_email_step = DuesEmailStep.NONE
 
     return member
 
@@ -193,6 +198,13 @@ def renew_membership(session: Session, user_id: int, duration: timedelta) -> Mem
         member.dues_email_step = DuesEmailStep.NONE
 
     return member
+
+
+def deactivate_member(session: Session, user_id: int):
+    """Make a membership inactive; raises NotACurrentMemberError if not active."""
+    member = get_active_member(session, user_id)
+    with session.begin_nested():
+        member.active = False
 
 
 def cancel_membership(session: Session, user_id: int):

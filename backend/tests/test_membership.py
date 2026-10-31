@@ -6,7 +6,7 @@ import pytest
 
 from database.module_configs import MembershipsConfig
 from utils.module_config import get_module_config
-from database.types import ApplicationStatus
+from database.types import ApplicationStatus, DuesEmailStep, PermissionCategory
 from .conftest import TEST_USER_ID
 from database import model as dbmodel
 from auth_module import Permissions, PermissionTier
@@ -345,3 +345,98 @@ def test_membership_list_requires_manager(test_server, mock_get_session):
         ).model_dump(mode="json")
         session.commit()
     assert test_server.get("/membership/admin/members").status_code == 401
+
+
+@pytest.mark.parametrize("overdue", [False, True])
+@pytest.mark.parametrize("administrator", [False, True])
+def test_deactivate_membership(
+    test_server, mock_get_session, mock_member, overdue, administrator
+):
+    due_date = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+        days=-1 if overdue else 30
+    )
+    with mock_get_session() as session:
+        session.get(dbmodel.Member, mock_member).due_date = due_date
+        session.get(dbmodel.AuthUser, TEST_USER_ID).permissions = (
+            Permissions(tier=PermissionTier.adminstrator)
+            if administrator
+            else Permissions(
+                children={
+                    PermissionCategory.MEMBERSHIP: Permissions(
+                        tier=PermissionTier.manager
+                    )
+                }
+            )
+        ).model_dump(mode="json")
+        session.commit()
+
+    assert test_server.get("/members/me").status_code == 200
+    response = test_server.post(f"/membership/member/{mock_member}/deactivate")
+    assert response.status_code == 200
+
+    with mock_get_session() as session:
+        member = session.get(dbmodel.Member, mock_member)
+        assert member.active is False
+        assert member.due_date == due_date
+        # Deactivation retains the profile rather than deleting membership data
+        assert member.profile is not None
+
+    assert test_server.get("/members/me").status_code == 403
+    response = test_server.post(f"/membership/member/{mock_member}/deactivate")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Not a current member"
+
+
+@pytest.mark.parametrize(
+    "category,tier",
+    [
+        (PermissionCategory.MEMBERSHIP, PermissionTier.moderator),
+        (PermissionCategory.PAYMENT, PermissionTier.manager),
+        (PermissionCategory.MEMBERSHIP, None),
+    ],
+)
+def test_deactivate_membership_requires_manager(
+    test_server, mock_get_session, mock_member, category, tier
+):
+    with mock_get_session() as session:
+        session.get(dbmodel.AuthUser, TEST_USER_ID).permissions = Permissions(
+            children={category: Permissions(tier=tier)}
+        ).model_dump(mode="json")
+        session.commit()
+
+    response = test_server.post(f"/membership/member/{mock_member}/deactivate")
+    assert response.status_code == 401
+    with mock_get_session() as session:
+        assert session.get(dbmodel.Member, mock_member).active is True
+
+
+@pytest.mark.logged_out
+def test_deactivate_membership_requires_authentication(test_server, mock_member):
+    response = test_server.post(f"/membership/member/{mock_member}/deactivate")
+    assert response.status_code == 401
+
+
+def test_deactivate_missing_membership(test_server):
+    response = test_server.post("/membership/member/99999/deactivate")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Not a current member"
+
+
+def test_deactivate_targets_requested_member(
+    test_server, mock_get_session, mock_member
+):
+    with mock_get_session() as session:
+        session.add(dbmodel.AuthUser(user_id=1, email="target@example.com"))
+        session.add(
+            dbmodel.Member(
+                user_id=1,
+                due_date=datetime.datetime.now(datetime.timezone.utc)
+                + datetime.timedelta(days=30),
+            )
+        )
+        session.commit()
+
+    assert test_server.post("/membership/member/1/deactivate").status_code == 200
+    with mock_get_session() as session:
+        assert session.get(dbmodel.Member, 1).active is False
+        assert session.get(dbmodel.Member, mock_member).active is True
