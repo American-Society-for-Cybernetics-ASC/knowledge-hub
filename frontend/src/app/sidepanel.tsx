@@ -48,6 +48,9 @@ export default function SidePanel() {
   const isLoggedIn = userId !== null;
   const isAdminOrMod =
     tier === "administrator" || tier === "manager" || tier === "moderator";
+  
+  const canManageMailingLists =
+    tier === "administrator" || tier === "manager";
 
   return (
     <Drawer
@@ -89,8 +92,12 @@ export default function SidePanel() {
           {/* Logged in users */}
           {isLoggedIn && (
             <>
-              <ListItemButton component={Link} href="/groups">
+              <ListItemButton component={Link} href="/mailing-list">
                 <ListItemText primary="Mailing Lists" />
+              </ListItemButton>
+
+              <ListItemButton component={Link} href="/newsletters">
+                <ListItemText primary="Newsletters" />
               </ListItemButton>
 
               <ListItemButton component={Link} href="/membership">
@@ -109,14 +116,24 @@ export default function SidePanel() {
                 <ListItemText primary="Member Matching" />
               </ListItemButton>
 
+              <ListItemButton component={Link} href="/members">
+                <ListItemText primary="Member Search" />
+              </ListItemButton>
+
               <ListItemButton component={Link} href="/members/me">
-                <ListItemText primary="Profile" />
+                <ListItemText primary="Your Profile" />
               </ListItemButton>
 
               {/* Admin/moderator only */}
               {isAdminOrMod && (
                 <ListItemButton component={Link} href="/admin">
                   <ListItemText primary="Admin" />
+                </ListItemButton>
+              )}
+
+              {canManageMailingLists && (
+                <ListItemButton component={Link} href="/admin/mailing-list">
+                    <ListItemText primary="Manage Mailing Lists" />
                 </ListItemButton>
               )}
 

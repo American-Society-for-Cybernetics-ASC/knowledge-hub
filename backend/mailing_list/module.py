@@ -96,12 +96,12 @@ class MailingListModule:
 
             if member is None:
                 raise MemberNotFoundError(f"Member {member_id} cannot be found")
-            mailing_list = session.get(model.MailingList, mailing_list_id)
 
             if member.auth_user is None:
                 raise MemberNotFoundError(
                     f"Member {member_id} has no associated auth user"
                 )
+
             mailing_list = self.get_mailing_list(session, mailing_list_id)
 
             self.add_membership(
@@ -132,18 +132,31 @@ class MailingListModule:
             )
 
     def get_mailing_list_members(self, mailing_list_id: int) -> list[MailingListMember]:
-        """Return all members of a mailing list"""
+        """Return all members of a mailing list."""
         with database.get_session() as session:
-            members = (
-                session.execute(
-                    select(model.MailingListMember).where(
-                        model.MailingListMember.mailing_list_id == mailing_list_id
+            mailing_list = self.get_mailing_list(session, mailing_list_id)
+
+            google_mailing_list = MailingList.model_validate_sqlalchemy(mailing_list)
+
+            emails = self.workspace.get_members(google_mailing_list)
+
+            members: list[MailingListMember] = []
+
+            for email in emails:
+                member = session.execute(
+                    select(model.Member)
+                    .join(model.AuthUser)
+                    .where(model.AuthUser.email == email)
+                ).scalar_one_or_none()
+
+                members.append(
+                    MailingListMember(
+                        mailing_list_id=mailing_list_id,
+                        email=email,
+                        member_id=(member.user_id if member is not None else None),
                     )
                 )
-                .scalars()
-                .all()
-            )
-            return [MailingListMember.model_validate_sqlalchemy(m) for m in members]
+        return members
 
     def add_member(self, mailing_list_id: int, email: str) -> None:
         """Assign a member to a mailing list by a manager"""
@@ -189,13 +202,34 @@ class MailingListModule:
 
     def register_mailing_list(self, mailing_list_email: str) -> MailingList:
         """Allows a manager to manually register an existing mailing list. Doesn't automatically import all Google Workspace Groups"""
-        with database.get_session() as session:
-            mailing_list = model.MailingList(
-                name=mailing_list_email,
-                email=mailing_list_email,
+        # get all Google Workspace mailing lists
+        google_mailing_list = self.workspace.get_by_email(mailing_list_email)
+
+        if google_mailing_list is None:
+            raise MailingListNotFoundError(
+                f"Google Worksapace mailing list {mailing_list_email} cannot be found"
             )
+
+        with database.get_session() as session:
+            existing_mailing_list = session.execute(
+                select(model.MailingList).where(
+                    model.MailingList.email == google_mailing_list.email
+                )
+            ).scalar_one_or_none()
+
+            if existing_mailing_list is not None:
+                return MailingList.model_validate_sqlalchemy(existing_mailing_list)
+
+            mailing_list = model.MailingList(
+                name=google_mailing_list.name,
+                description=google_mailing_list.description,
+                email=google_mailing_list.email,
+            )
+
             session.add(mailing_list)
             session.commit()
+            session.refresh(mailing_list)
+
             return MailingList.model_validate_sqlalchemy(mailing_list)
 
     def add_email(

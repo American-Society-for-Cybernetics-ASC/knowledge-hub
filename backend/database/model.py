@@ -27,6 +27,7 @@ from .types import (
     PermissionCategory,
     PaymentStatus,
     ProductType,
+    StringArray,
     TransactionStatus,
     TZDateTime,
 )
@@ -39,27 +40,33 @@ class Member(Base):
 
     user_id = mapped_column(Integer, ForeignKey("auth_users.user_id"), primary_key=True)
     due_date: Mapped[datetime] = mapped_column(TZDateTime, nullable=False)
-    member_type_id = mapped_column(UUID, ForeignKey("member_types.id"), nullable=True)
+    member_type_id = mapped_column(
+        UUID, ForeignKey("member_types.id", ondelete="CASCADE"), nullable=True
+    )
     cancelling = mapped_column(Boolean, nullable=False, default=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     dues_email_step: Mapped[DuesEmailStep] = mapped_column(default=DuesEmailStep.NONE)
 
-    profile = relationship("Profile", back_populates="member", uselist=False)
+    profile = relationship(
+        "Profile", back_populates="member", uselist=False, cascade="all, delete-orphan"
+    )
     member_type: Mapped[MemberType | None] = relationship(
         "MemberType", uselist=False, lazy="joined"
     )
     mailing_list_memberships = relationship(
-        "MailingListMember", back_populates="member"
+        "MailingListMember", back_populates="member", cascade="all, delete-orphan"
     )
     outgoing_matches = relationship(
         "MemberMatching",
         foreign_keys="MemberMatching.active_member_id",
         back_populates="active_member",
+        cascade="all, delete-orphan",
     )
     incoming_matches = relationship(
         "MemberMatching",
         foreign_keys="MemberMatching.suggested_member_id",
         back_populates="suggested_member",
+        cascade="all, delete-orphan",
     )
 
     auth_user: Mapped[AuthUser] = relationship("AuthUser")
@@ -193,6 +200,7 @@ class AuthUser(Base):
 
     last_login = mapped_column(TZDateTime)
     hash_password = mapped_column(String)
+    email_verified = mapped_column(Boolean, default=False, nullable=False)
 
     currency: Mapped[Currency] = mapped_column(
         String, nullable=False, server_default=Currency.USD.value
@@ -304,12 +312,10 @@ class MembershipApplication(Base):
     application_id = mapped_column(Integer, primary_key=True, index=True)
     user_id = mapped_column(Integer, ForeignKey(AuthUser.user_id), nullable=False)
     member_type_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID, ForeignKey("member_types.id"), nullable=True
+        UUID, ForeignKey("member_types.id", ondelete="CASCADE"), nullable=True
     )
     """None for out-of-date membership types"""
-    status: Mapped[ApplicationStatus] = mapped_column(
-        String, nullable=False
-    )  # pending, approved, denied, revision_requested
+    status: Mapped[ApplicationStatus] = mapped_column(String, nullable=False)
     submitted_at = mapped_column(TZDateTime, server_default=func.now(), nullable=False)
     last_edited: Mapped[datetime] = mapped_column(
         TZDateTime, server_default=func.now(), nullable=False
@@ -370,4 +376,36 @@ class Newsletter(Base):
     content = mapped_column(String, nullable=False, default="")
     published = mapped_column(Boolean, nullable=False, default=False)
     published_at = mapped_column(TZDateTime, nullable=True)
+    created_at = mapped_column(TZDateTime, server_default=func.now())
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+    id = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = mapped_column(
+        Integer, ForeignKey("auth_users.user_id", ondelete="CASCADE"), nullable=False
+    )
+    token = mapped_column(String(64), unique=True, nullable=False)
+    expires_at = mapped_column(TZDateTime, nullable=False)
+    used = mapped_column(Boolean, nullable=False, default=False)
+    created_at = mapped_column(TZDateTime, server_default=func.now())
+
+
+class GoogleOauthGrant(Base):
+    __tablename__ = "google_oauth_grant"
+
+    google_username: Mapped[str] = mapped_column(primary_key=True)
+    refresh_token: Mapped[str]
+    token: Mapped[str]
+    scopes: Mapped[list[str]] = mapped_column(StringArray)
+
+
+class EmailVerificationToken(Base):
+    __tablename__ = "email_verification_tokens"
+    id = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = mapped_column(
+        Integer, ForeignKey("auth_users.user_id", ondelete="CASCADE"), nullable=False
+    )
+    token = mapped_column(String(64), unique=True, nullable=False)
+    expires_at = mapped_column(TZDateTime, nullable=False)
     created_at = mapped_column(TZDateTime, server_default=func.now())

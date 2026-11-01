@@ -143,7 +143,7 @@ class MemberMatchingModule:
                 .where(
                     model.Member.user_id != member_id,
                     model.Profile.matching_opt_out.is_(False),
-                    model.Member.due_date > datetime.now(timezone.utc),
+                    model.Member.active,
                 )
             ).all()
 

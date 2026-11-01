@@ -4,11 +4,39 @@ from typing import Iterable
 import pytest
 
 from database.types import CronJobType
+from database.model import CronJob
+from cron import cron_module
 from settings import SETTINGS
 
 
 class MockData:
     calls: list[CronJobType] = []
+
+
+def test_disabled_cron_job_is_not_executed(test_server, monkeypatch, mock_cron_job):
+    mock_cron_job.calls = []
+    with monkeypatch.context() as m:
+        m.setattr(cron_module, "handle_get_cron_job_enabled", lambda job: False)
+
+        assert test_server.get("/cron").status_code == 200
+    assert mock_cron_job.calls == []
+
+
+def test_job_not_due_does_not_block_later_job(
+    test_server, mock_get_session, monkeypatch, mock_cron_job
+):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    mock_cron_job.calls = []
+    with mock_get_session() as session:
+        session.add(CronJob(job_type=CronJobType.DUES_REMINDERS, last_executed=now))
+        session.commit()
+
+    # Restore these overrides before the fixture restores its own cron handlers.
+    with monkeypatch.context() as m:
+        m.setattr(cron_module, "_now", lambda: now)
+        m.setattr(cron_module, "_job_list", lambda: list(CronJobType))
+        assert test_server.get("/cron").status_code == 200
+    assert mock_cron_job.calls == [CronJobType.DEACTIVATE_OVERDUE]
 
 
 @pytest.fixture()

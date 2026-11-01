@@ -4,13 +4,18 @@ import database
 from database import model
 
 from utils import BaseModel
+from utils.pagination import Page, PageParams, paginate
 from . import AuthModule, user_id, permissions, authorized
 from auth_module.model import Permissions, PermissionTier
 from database.types import PermissionCategory
 from typing import Optional
+from sqlalchemy import select
 
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
+
+# Cookie valid time for "Remember ME" sessions (In seconds)
+_REMEMBER_ME_MAX_AGE = 30 * 24 * 60 * 60
 
 
 # Request schemas
@@ -25,12 +30,14 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+    remember_me: bool = False
 
 
 class VerifyOTPRequest(BaseModel):
     email: str
     code: str
     challenge_token: str
+    remember_me: bool = False
 
 
 class ConfirmTOTPRequest(BaseModel):
@@ -52,6 +59,19 @@ class GrantPermissionRequest(BaseModel):
     category: Optional[PermissionCategory] = None
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+
+class VerifyEmailRequest(BaseModel):
+    token: str
+
+
 # Response schemas
 
 
@@ -71,6 +91,10 @@ class CurrentUserResponse(BaseModel):
     name: str | None
     totp_enabled: bool
     tier: str | None = None
+
+
+class EmailVerifiedResponse(BaseModel):
+    verified: bool
 
 
 # Endpoints
@@ -144,15 +168,19 @@ def login(
         result = module.login(
             email=req.email,
             password=req.password,
+            remember_me=req.remember_me,
         )
         if not result["challenge_token"]:
-            response.set_cookie(
+            cookie_kwargs: dict = dict(
                 key="access_token",
                 value=result["token"],
                 httponly=True,
                 secure=True,
                 samesite="strict",
             )
+            if result.get("remember_me"):
+                cookie_kwargs["max_age"] = _REMEMBER_ME_MAX_AGE
+            response.set_cookie(**cookie_kwargs)
         return LoginResponse(
             challenge_token=result["challenge_token"],
             message="Login successful."
@@ -178,14 +206,18 @@ def verify_otp(
             email=req.email,
             code=req.code,
             challenge_token=req.challenge_token,
+            remember_me=req.remember_me,
         )
-        response.set_cookie(
+        cookie_kwargs: dict = dict(
             key="access_token",
             value=token,
             httponly=True,
             secure=True,
             samesite="strict",
         )
+        if req.remember_me:
+            cookie_kwargs["max_age"] = _REMEMBER_ME_MAX_AGE
+        response.set_cookie(**cookie_kwargs)
         return {"message": "Login successful."}
     except ValueError as e:
         raise HTTPException(status_code=401, detail=str(e))
@@ -289,30 +321,49 @@ def disable_totp(
 
 @auth_router.get("/users")
 def list_users(
+    params: Annotated[PageParams, Depends()],
+    tier: PermissionTier | None = None,
     _=Depends(authorized(["auth"], PermissionTier.manager)),
-) -> list[dict]:
-    """List all users with their permission tiers. Requires manager or above."""
+) -> Page[dict]:
+    """Page users and their permission tiers. Requires manager or above."""
     with database.get_session() as session:
-        users = session.query(model.AuthUser).all()
-        return [
-            {
-                "user_id": u.user_id,
-                "email": u.email,
-                "name": u.name,
-                "tier": Permissions.model_validate(u.permissions).tier.value  # type: ignore
-                if u.permissions and Permissions.model_validate(u.permissions).tier
-                else None,
-                "children": {
-                    k: {"tier": v.tier.value if v.tier else None}
-                    for k, v in Permissions.model_validate(
-                        u.permissions
-                    ).children.items()
+        stmt = select(model.AuthUser)
+        # Filter by tier if provided
+        if tier is not None:
+            stmt = stmt.where(
+                model.AuthUser.permissions["tier"].as_string() == tier.value
+            )
+
+        # Order by name for consistent pagination
+        users, total = paginate(
+            session,
+            stmt,
+            params,
+            {"name": model.AuthUser.name, "email": model.AuthUser.email},
+            "name",
+        )
+        return Page(
+            items=[
+                {
+                    "user_id": u.user_id,
+                    "email": u.email,
+                    "name": u.name,
+                    "tier": Permissions.model_validate(u.permissions).tier.value  # type: ignore
+                    if u.permissions and Permissions.model_validate(u.permissions).tier
+                    else None,
+                    "children": {
+                        k: {"tier": v.tier.value if v.tier else None}
+                        for k, v in Permissions.model_validate(
+                            u.permissions
+                        ).children.items()
+                    }
+                    if u.permissions
+                    else {},
                 }
-                if u.permissions
-                else {},
-            }
-            for u in users
-        ]
+                for u in users
+            ],
+            total=total,
+        )
 
 
 @auth_router.post("/users/{target_user_id}/permissions")
@@ -410,3 +461,100 @@ def logout(response: Response) -> dict:
         samesite="strict",
     )
     return {"message": "Logged out successfully."}
+
+
+@auth_router.delete("/me")
+def delete_account(
+    current_user_id: Annotated[int | None, Depends(user_id)],
+    response: Response,
+) -> dict:
+    """Delete the authenticated user's account and all associated data"""
+    if current_user_id is None:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    with database.get_session() as session:
+        user = session.get(model.AuthUser, current_user_id)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        # Delete member-related data first
+        member = session.scalars(
+            select(model.Member).where(model.Member.user_id == current_user_id)
+        ).first()
+        if member:
+            session.delete(member)
+
+        # Delete notifications
+        notifications = session.scalars(
+            select(model.Notification).where(
+                model.Notification.user_id == current_user_id
+            )
+        ).all()
+        for n in notifications:
+            session.delete(n)
+
+        # Delete membership applications
+        applications = session.scalars(
+            select(model.MembershipApplication).where(
+                model.MembershipApplication.user_id == current_user_id
+            )
+        ).all()
+        for a in applications:
+            session.delete(a)
+
+        # Finally delete the user
+        session.delete(user)
+        session.commit()
+
+    response.delete_cookie(
+        key="access_token", httponly=True, secure=True, samesite="strict"
+    )
+    return {"message": "Account deleted successfully."}
+
+
+@auth_router.post("/forgot-password")
+def forgot_password(
+    req: ForgotPasswordRequest,
+    module: Annotated[AuthModule, Depends(AuthModule)],
+) -> dict:
+    """Sends a reset email if the email is registered."""
+    module.forgot_password(email=req.email)
+    return {"message": "If the email is registered, a reset link has been sent."}
+
+
+@auth_router.post("/reset-password")
+def reset_password(
+    req: ResetPasswordRequest,
+    module: Annotated[AuthModule, Depends(AuthModule)],
+) -> dict:
+    """Resets password using a valid token."""
+    try:
+        module.reset_password(token=req.token, new_password=req.new_password)
+        return {"message": "Password reset successfully. You can now log in."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@auth_router.post("/verify-email")
+def verify_email(
+    req: VerifyEmailRequest,
+    module: Annotated[AuthModule, Depends(AuthModule)],
+) -> dict:
+    """Verifies a user's email address using a token sent to their inbox."""
+    try:
+        module.verify_email(token=req.token)
+        return {"message": "Email verified successfully. You can now log in."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@auth_router.get("/email-verified")
+def check_email_verified(email: str) -> EmailVerifiedResponse:
+    """Check if the user's email has been verified."""
+    with database.get_session() as session:
+        user = (
+            session.query(model.AuthUser).filter(model.AuthUser.email == email).first()
+        )
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        return EmailVerifiedResponse(verified=user.email_verified)

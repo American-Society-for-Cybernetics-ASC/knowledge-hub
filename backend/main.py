@@ -7,7 +7,6 @@ from auth_module import PermissionTier, Permissions, AuthModule
 from settings import SETTINGS
 import database
 import database.model as dbmodel
-import database.base
 from example_module.routes import example_router
 from cron.cron_routes import cron_router
 from auth_module.routes import auth_router
@@ -24,60 +23,69 @@ from members.model import ProfileContent, ProfileIdentity
 from email_templates.routes import email_templates_router
 from pages.routes import pages_router
 from newsletter.routes import newsletter_router
+from oauth.oauth_routes import oauth_router
 
 if SETTINGS.local_deployment and not SETTINGS.testing:
-    with database.get_session() as session:
-        conn = session.connection()
-        database.base.Base.metadata.drop_all(conn)
-        database.base.Base.metadata.create_all(conn)
-        conn.commit()
+    from alembic import command, config
 
-    AuthModule().register("test@test.com", "test", "Test Admin")
+    cfg = config.Config("alembic.ini", toml_file="pyproject.toml")
+    cfg.set_main_option("called_alembic_from_main", "MARKER")
+    command.upgrade(cfg, "head")
 
     with database.get_session() as session:
-        user = (
+        exists = session.query(
             session.query(dbmodel.AuthUser)
             .where(dbmodel.AuthUser.email == "test@test.com")
-            .one()
-        )
+            .exists()
+        ).scalar()
+    if not exists:
+        AuthModule().register("test@test.com", "test", "Test Admin")
 
-        user.permissions = Permissions(tier=PermissionTier.adminstrator).model_dump(
-            mode="json"
-        )
-
-        member_type = dbmodel.MemberType(name="Test Member Type", price=10_00)
-
-        session.flush()
-
-        member = dbmodel.Member(
-            user_id=user.user_id,
-            member_type=member_type,
-            due_date=datetime.now(timezone.utc) + timedelta(365),
-        )
-        session.add(member)
-        session.flush()
-
-        session.add(
-            dbmodel.Profile(
-                member_id=member.user_id,
-                content=ProfileContent(
-                    identity=ProfileIdentity(display_name="Test User"),
-                ).model_dump(mode="json"),
-                tags=[],
+        with database.get_session() as session:
+            user = (
+                session.query(dbmodel.AuthUser)
+                .where(dbmodel.AuthUser.email == "test@test.com")
+                .one()
             )
-        )
 
-        session.commit()
+            user.permissions = Permissions(tier=PermissionTier.adminstrator).model_dump(
+                mode="json"
+            )
+
+            member_type = dbmodel.MemberType(name="Test Member Type", price=10_00)
+
+            session.flush()
+
+            member = dbmodel.Member(
+                user_id=user.user_id,
+                member_type=member_type,
+                due_date=datetime.now(timezone.utc) + timedelta(365),
+            )
+            session.add(member)
+            session.flush()
+
+            session.add(
+                dbmodel.Profile(
+                    member_id=member.user_id,
+                    content=ProfileContent(
+                        identity=ProfileIdentity(display_name="Test User"),
+                    ).model_dump(mode="json"),
+                    tags=[],
+                )
+            )
+
+            session.commit()
 
 app = FastAPI(title="CKH API", version="0.1.0", root_path=SETTINGS.backend_root_path)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # TODO: tighten this in production
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if SETTINGS.local_deployment:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 app.include_router(cron_router)
 app.include_router(mail_router)
@@ -95,3 +103,4 @@ app.include_router(audit_router)
 app.include_router(email_templates_router)
 app.include_router(pages_router)
 app.include_router(newsletter_router)
+app.include_router(oauth_router)

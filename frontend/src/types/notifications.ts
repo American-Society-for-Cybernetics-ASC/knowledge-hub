@@ -1,3 +1,4 @@
 export interface NotificationsConfig {
-  email_provider_id: string | "";
+  transactional_email_provider_id: string | "";
+  promotional_email_provider_id: string | "";
 }

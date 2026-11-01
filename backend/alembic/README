@@ -1,0 +1,16 @@
+See [alembic.ini](../alembic.ini) and [pyproject.toml](../pyproject.toml) for configuration.
+
+# Generate Revision
+The following generates a revision based on the database metadata. Run it from the backend directory.
+```bash
+uv run alembic revision --autogenerate -m "REVISION_NAME"
+```
+
+## Troubleshooting
+- Ensure your new database tables actually get imported. [env.py](env.py) imports the main so this shouldn't be an issue.
+
+# Upgrade
+Ensure you have your backend/.env setup properly (including database url). Run the following from the backend directory.
+```bash
+uv run alembic upgrade head
+```

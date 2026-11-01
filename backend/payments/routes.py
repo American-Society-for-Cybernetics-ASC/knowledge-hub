@@ -1,4 +1,5 @@
 from typing import Annotated, Literal
+import typing
 from uuid import UUID
 import uuid
 
@@ -8,10 +9,16 @@ from auth_module import authorized, user_id
 from auth_module.model import PermissionTier
 from database.model import PaymentOption
 from database.payment_providers import MockPaymentProvider, StripePaymentProvider
-from database.types import Currency, PaymentProviderType, PermissionCategory
+from database.types import (
+    Currency,
+    PaymentProviderType,
+    PermissionCategory,
+    PaymentStatus,
+)
 from database.products import DonationProduct
 import database
 from utils import BaseModel
+from utils.pagination import Page, PageParams
 from .payment import ReadPayment
 from .transactions import Transaction, TransactionTypes
 from .module import PaymentsModule
@@ -25,6 +32,7 @@ from .exceptions import (
     TransactionNotSuccessful,
     CurrencyConversionError,
 )
+from audit_log.module import AuditLogModule
 
 
 payments_router = APIRouter(prefix="/payments", tags=["payments", "admin"])
@@ -73,6 +81,8 @@ class AdminReadPaymentOption(BaseModel):
             case PaymentProviderType.MOCK:
                 assert isinstance(option, MockPaymentProvider)
                 provider = ReadMockPaymentProvider.from_db_model(option)
+            case _:
+                typing.assert_never(option.provider)
         return AdminReadPaymentOption(
             id=option.id,
             name=option.name,
@@ -141,6 +151,10 @@ def patch_provider(
                 record  # type: ignore
             )
 
+        AuditLogModule().post_audit(
+            PermissionCategory.PAYMENT, f"Payment provider updated named {record.name}"
+        )
+
         return AdminReadPaymentOption.from_db_model(record)
 
 
@@ -188,6 +202,11 @@ def post_provider(
     with database.with_transaction() as session:
         record = provider.to_db_model()
         session.add(record)
+
+    AuditLogModule().post_audit(
+        PermissionCategory.PAYMENT, f"Payment provider created named {provider.name}"
+    )
+
     return AdminReadPaymentOption.from_db_model(record)
 
 
@@ -198,12 +217,22 @@ class CreateDonation(BaseModel):
     amount: int
 
 
-@payments_router.get("", response_model=list[ReadPayment])
+class PaymentPageParams(PageParams):
+    order: Literal["asc", "desc"] = "desc"
+
+
+@payments_router.get("", response_model=Page[ReadPayment])
 def list_payments(
     payments: Annotated[PaymentsModule, Depends(PaymentsModule)],
-) -> list[ReadPayment]:
-    # TODO: permissions
-    return [ReadPayment.from_payment(payment) for payment in payments.list_payments()]
+    params: Annotated[PaymentPageParams, Depends()],
+    status: PaymentStatus | None = None,
+    _=Depends(authorized([PermissionCategory.PAYMENT], PermissionTier.manager)),
+) -> Page[ReadPayment]:
+    page = payments.list_payments(params, status)
+    return Page(
+        items=[ReadPayment.from_payment(payment) for payment in page.items],
+        total=page.total,
+    )
 
 
 @payments_router.get("/payments/{payment_id}")
@@ -311,6 +340,11 @@ def confirm_transaction(
 
     try:
         payments.confirm_transaction(transaction_id)
+
+        AuditLogModule().post_audit(
+            PermissionCategory.PAYMENT,
+            f"Transaction confirmed with id {transaction_id}",
+        )
     except PaymentAlreadyComplete:
         return  # Treat an already completed payment as a success
     except TransactionNotFoundError:

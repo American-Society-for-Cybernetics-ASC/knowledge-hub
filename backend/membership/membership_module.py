@@ -1,5 +1,6 @@
 from __future__ import annotations
 from datetime import datetime, timedelta, timezone
+import typing
 from uuid import UUID
 
 import sqlalchemy
@@ -9,7 +10,7 @@ from database.module_configs import MembershipsConfig
 from utils.module_config import get_module_config
 from email_templates.module import EmailTemplatesModule
 from notifications.module import NotificationData, NotificationsModule
-from database.types import DuesEmailStep
+from database.types import ApplicationStatus, DuesEmailStep
 from database.products import CreateMembershipProduct, RenewMembershipProduct
 from database.model import Member, MemberType, MembershipApplication
 from member_application.application_module import (
@@ -169,12 +170,17 @@ def create_membership(
     member_type = session.get(MemberType, membership_type_id)
 
     with session.begin_nested():
-        member = Member(
-            user_id=user_id,
-            due_date=datetime.now(timezone.utc) + duration,
-            member_type=member_type,
-        )
-        session.add(member)
+        # Reuse an inactive row to preserve its profile and other relationships
+        member = get_member(session, user_id)
+        if member is None:
+            member = Member(user_id=user_id)
+            session.add(member)
+
+        member.active = True
+        member.due_date = datetime.now(timezone.utc) + duration
+        member.member_type = member_type
+        member.cancelling = False
+        member.dues_email_step = DuesEmailStep.NONE
 
     return member
 
@@ -193,6 +199,18 @@ def renew_membership(session: Session, user_id: int, duration: timedelta) -> Mem
         member.dues_email_step = DuesEmailStep.NONE
 
     return member
+
+
+def deactivate_member(session: Session, user_id: int):
+    """Make a membership inactive; raises NotACurrentMemberError if not active."""
+    member = get_active_member(session, user_id)
+    with session.begin_nested():
+        member.active = False
+        session.execute(
+            sqlalchemy.update(MembershipApplication)
+            .where(MembershipApplication.user_id == user_id)
+            .values(status=ApplicationStatus.OUTDATED)
+        )
 
 
 def cancel_membership(session: Session, user_id: int):
@@ -258,6 +276,18 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def deactivate_overdue_memberships(session: Session):
+    """Deactivate overdue memberships after the grace period."""
+    config = get_module_config(session, MembershipsConfig)
+    if not config.auto_deactivate:
+        return
+
+    cutoff = _now() - timedelta(days=config.auto_deactivate_after_days)
+    # Retain membership records and allow access until the grace period has passed
+    for member in session.query(Member).where(Member.active, Member.due_date < cutoff):
+        deactivate_member(session, member.user_id)
+
+
 def send_membership_dues_reminders(session: Session):
     """For use in cron job"""
     now = _now()
@@ -280,6 +310,7 @@ def send_membership_dues_reminders(session: Session):
                             "date": member.due_date.isoformat(),
                         },
                     )
+                    member.dues_email_step = DuesEmailStep.ANNOUNCED
             case DuesEmailStep.ANNOUNCED:
                 if delta > OVERDUE_DELTA:
                     email = EmailTemplatesModule().render_template(
@@ -289,7 +320,8 @@ def send_membership_dues_reminders(session: Session):
                             "date": member.due_date.isoformat(),
                         },
                     )
-            case DuesEmailStep.OVERDUE_REMINDER:
+                    member.dues_email_step = DuesEmailStep.OVERDUE
+            case DuesEmailStep.OVERDUE:
                 if delta > OVERDUE_REMINDER_DELTA:
                     email = EmailTemplatesModule().render_template(
                         "dues_overdue_reminder",
@@ -298,6 +330,11 @@ def send_membership_dues_reminders(session: Session):
                             "date": member.due_date.isoformat(),
                         },
                     )
+                member.dues_email_step = DuesEmailStep.OVERDUE_REMINDER
+            case DuesEmailStep.OVERDUE_REMINDER:
+                pass
+            case _:
+                typing.assert_never(member.dues_email_step)
 
         if email is not None:
             subject, body = email

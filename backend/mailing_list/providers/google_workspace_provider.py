@@ -11,8 +11,7 @@ from .interface import MailingListProviderInterface
 
 
 SCOPES = [
-    "https://www.googleapis.com/auth/admin.directory.group",
-    "https://www.googleapis.com/auth/admin.directory.group.member",
+    "https://www.googleapis.com/auth/cloud-identity.groups",
 ]
 
 
@@ -36,6 +35,7 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
         project_number = SETTINGS.google_cloud_project_number
         pool_id = SETTINGS.google_workload_identity_pool
         provider_id = SETTINGS.google_workload_identity_provider
+        service_account_email = SETTINGS.service_account_email
 
         missing = []
 
@@ -50,6 +50,9 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
 
         if not provider_id:
             missing.append("GOOGLE_WORKLOAD_IDENTITY_PROVIDER")
+
+        if not service_account_email:
+            missing.append("SERVICE_ACCOUNT_EMAIL")
 
         if missing:
             raise GoogleWorkspaceConfigurationError(
@@ -76,7 +79,7 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
                     "token_url": "https://sts.googleapis.com/v1/token",
                     "service_account_impersonation_url": (
                         f"https://iamcredentials.googleapis.com/v1/projects/-"
-                        f"/serviceAccounts/{SETTINGS.service_account_email}:generateAccessToken"
+                        f"/serviceAccounts/{service_account_email}:generateAccessToken"
                     ),
                     "credential_source": {
                         "file": token_file.name,
@@ -97,44 +100,73 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
         credentials = self._get_credentials()
 
         return build(
-            "admin", "directory_v1", credentials=credentials, cache_discovery=False
+            "cloudidentity", "v1", credentials=credentials, cache_discovery=False
         )
 
-    def get(self) -> list[MailingList]:
+    def get_by_email(self, email: str) -> MailingList | None:
         """Get all Google Workspace Groups as MailingLists"""
         try:
             service = self._get_service()
 
-            mailing_lists: list[MailingList] = []
+            group_name = self._get_group_name(service, email)
+
+            group = service.groups().get(name=group_name).execute()
+
+            group_email = group.get("groupKey", {}).get("id") or email
+
+            return MailingList(
+                name=group.get("displayName") or group_email,
+                description=group.get("description"),
+                email=group_email,
+            )
+
+        except HttpError as e:
+            if e.resp.status == 404:
+                return None
+
+            raise GoogleWorkspaceConfigurationError(
+                f"failed to retrieve Google Workspace group {email}: {e}"
+            ) from e
+
+    def get_members(self, mailing_list: MailingList) -> list[str]:
+        if mailing_list.email is None:
+            raise ValueError("Mariling list does not have an email")
+
+        try:
+            service = self._get_service()
+
+            group_name = self._get_group_name(service, mailing_list.email)
+
+            emails: list[str] = []
             page_token = None
 
             while True:
                 response = (
                     service.groups()
-                    .list(customer="my_customer", pageToken=page_token)
+                    .memberships()
+                    .list(
+                        parent=group_name,
+                        pageToken=page_token,
+                    )
                     .execute()
                 )
 
-                for group in response.get("groups", []):
-                    email = group["email"]
-                    mailing_lists.append(
-                        MailingList(
-                            name=group.get("name") or email,
-                            description=group.get("description"),
-                            email=email,
-                        )
-                    )
+                for membership in response.get("memberships", []):
+                    email = membership.get("preferredMemberKey", {}).get("id")
+
+                    if email:
+                        emails.append(email)
 
                 page_token = response.get("nextPageToken")
 
-                if page_token is None:
+                if not page_token:
                     break
 
-            return mailing_lists
+            return emails
 
         except HttpError as e:
             raise GoogleWorkspaceConfigurationError(
-                f"Failed to retrieve Google Workspace Groups: {e}"
+                f"failed to retrieve members of {mailing_list.email}: {e}"
             ) from e
 
     def add_user(self, email: str, mailing_list: MailingList) -> None:
@@ -144,13 +176,31 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
 
         try:
             service = self._get_service()
-            service.members().insert(
-                groupKey=mailing_list.email,
-                body={
-                    "email": email,
-                    "role": "MEMBER",
+
+            group_name = self._get_group_name(
+                service,
+                mailing_list.email,
+            )
+
+            membership = {
+                "preferredMemberKey": {
+                    "id": email,
                 },
-            ).execute()
+                "roles": [
+                    {
+                        "name": "MEMBER",
+                    }
+                ],
+            }
+            (
+                service.groups()
+                .memberships()
+                .create(
+                    parent=group_name,
+                    body=membership,
+                )
+                .execute()
+            )
 
         except HttpError as e:
             raise GoogleWorkspaceConfigurationError(
@@ -165,11 +215,36 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
         try:
             service = self._get_service()
 
-            service.members().delete(
-                groupKey=mailing_list.email, memberKey=email
-            ).execute()
+            group_name = self._get_group_name(
+                service,
+                mailing_list.email,
+            )
 
+            membership = (
+                service.groups()
+                .memberships()
+                .lookup(
+                    parent=group_name,
+                    memberKey_id=email,
+                )
+                .execute()
+            )
+
+            membership_name = membership["name"]
+
+            (
+                service.groups()
+                .memberships()
+                .delete(
+                    name=membership_name,
+                )
+                .execute()
+            )
         except HttpError as e:
             raise GoogleWorkspaceConfigurationError(
-                f"Failed to remove {email} from {mailing_list.email}: {e}"
+                f"failed to remove {email} from {mailing_list.email}: {e}"
             ) from e
+
+    def _get_group_name(self, service, email: str) -> str:
+        response = service.groups().lookup(groupKey_id=email).execute()
+        return response["name"]

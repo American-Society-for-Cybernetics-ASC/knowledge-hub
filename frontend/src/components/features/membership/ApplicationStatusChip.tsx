@@ -15,6 +15,8 @@ export default function MemberStatusChip({
       return <Chip label="Denied" color="error" />;
     case "revision_required":
       return <Chip label="Revision Requested" color="primary" />;
+    case "outdated":
+      return <Chip label="Outdated" color="warning" />;
     default:
       break;
   }

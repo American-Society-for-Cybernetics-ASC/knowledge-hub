@@ -2,6 +2,9 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 
+from email_templates.module import EmailTemplatesModule
+from database.module_configs import NotificationsConfig
+from utils.module_config import get_module_config
 import database
 from database import model
 from utils import BaseModel
@@ -54,6 +57,15 @@ def list_all_newsletters(
         return [NewsletterResponse.model_validate_sqlalchemy(n) for n in newsletters]
 
 
+@newsletter_router.get("/{newsletter_id}")
+def get_newsletter(newsletter_id: int) -> NewsletterResponse:
+    with database.get_session() as session:
+        newsletter = session.get(model.Newsletter, newsletter_id)
+        if not newsletter or not newsletter.published:
+            raise HTTPException(status_code=404, detail="Newsletter not found")
+        return NewsletterResponse.model_validate_sqlalchemy(newsletter)
+
+
 @newsletter_router.post("/")
 def create_newsletter(
     req: NewsletterCreate,
@@ -103,14 +115,24 @@ def publish_newsletter(
 
         # Notify all users
         users = session.scalars(select(model.AuthUser)).all()
+        provider = get_module_config(
+            session, NotificationsConfig
+        ).promotional_email_provider
+        subject, message = EmailTemplatesModule().render_template(
+            "New Newsletter",
+            {
+                "title": newsletter.name,
+                "link": f"[Read Newsletter →](/newsletters/{newsletter_id})",
+            },
+        )
         for user in users:
             NotificationsModule().create_notification(
                 NotificationData(
                     user_id=user.user_id,
-                    subject=f"New Newsletter: {newsletter.name}",
-                    message=f"A new newsletter has been published: {newsletter.name}. Read it at /newsletters/{newsletter_id}",
+                    subject=subject,
+                    message=message,
                 ),
-                email_provider=None,  # TODO
+                email_provider=provider,
             )
 
         return NewsletterResponse.model_validate_sqlalchemy(newsletter)

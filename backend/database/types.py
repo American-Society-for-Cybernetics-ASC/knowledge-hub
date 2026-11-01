@@ -1,7 +1,7 @@
 from datetime import timezone
 from enum import Enum
 
-from sqlalchemy import DateTime, TypeDecorator
+from sqlalchemy import ARRAY, DateTime, String, TypeDecorator
 
 
 class TransactionStatus(str, Enum):
@@ -30,6 +30,7 @@ class ApplicationStatus(str, Enum):
     APPROVED = "approved"
     DENIED = "denied"
     REVISION_REQUIRED = "revision_required"
+    OUTDATED = "outdated"
 
 
 class Currency(str, Enum):
@@ -49,6 +50,7 @@ class ProductType(str, Enum):
 
 class MailProviderType(str, Enum):
     GMAIL_APP_PASSWORD = "gmail_app_password"
+    GMAIL_OAUTH = "gmail_oauth"
 
 
 class PaymentProviderType(str, Enum):
@@ -71,6 +73,7 @@ class DuesEmailStep(str, Enum):
 
 class CronJobType(str, Enum):
     DUES_REMINDERS = "dues_reminders"
+    DEACTIVATE_OVERDUE = "deactivate_overdue"
 
 
 class TZDateTime(TypeDecorator):
@@ -88,3 +91,33 @@ class TZDateTime(TypeDecorator):
         if value is not None:
             value = value.replace(tzinfo=timezone.utc)
         return value
+
+
+class StringArray(TypeDecorator):
+    """Helper class that falls back to `;;` delimiter when not using Postgres"""
+
+    impl = String
+    cache_ok = True
+    _default_type = String
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(ARRAY(String))
+        else:
+            return dialect.type_descriptor(self._default_type)
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if dialect.name == "postgresql":
+            return value
+        else:
+            return ";;".join(value)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        if dialect.name == "postgresql":
+            return value
+        else:
+            return value.split(";;")

@@ -6,14 +6,29 @@ from jose import jwt
 from cryptography.hazmat.primitives import serialization
 
 import pyotp
+import re
 
 from audit_log.module import AuditLogModule
+from database.module_configs import NotificationsConfig
+from utils.module_config import get_module_config
 from database.types import PermissionCategory
 import database
 from database import model
 from settings import SETTINGS
+import os
+import secrets
+from mail import mail_module
+from mail.model import Email
+from sqlalchemy import false, update as sql_update
 
 ph = PasswordHasher()
+
+
+# OWASP - aligned password policy
+_PASSWORD_MIN_LEN = 8
+_PASSWORD_RE = re.compile(
+    r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};\'\":\\|,.<>\/?`~]).{8,}$"
+)
 
 
 class AuthModule:
@@ -38,6 +53,53 @@ class AuthModule:
             serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
         ).decode()
 
+    def _validate_password(self, password: str) -> None:
+        """
+        Enforces OWASP password policy
+
+        Requirements:
+        - Minimum 8 characters
+        - At least one uppercase letter
+        - At least one lowercase letter
+        - At least one digit
+        - At least one special character
+
+        Raises ValueError with a descriptive message on failure.
+        """
+        if len(password) < _PASSWORD_MIN_LEN:
+            raise ValueError(
+                f"Password must be at least {_PASSWORD_MIN_LEN} characters long."
+            )
+        if not re.search(r"[A-Z]", password):
+            raise ValueError("Password must contain at least one uppercase letter.")
+        if not re.search(r"[a-z]", password):
+            raise ValueError("Password must contain at least one lowercase letter.")
+        if not re.search(r"\d", password):
+            raise ValueError("Password must contain at least one number.")
+        if not re.search(r"[!@#$%^&*()_+\-=\[\]{};\'\":\\|,.<>\/?`~]", password):
+            raise ValueError("Password must contain at least one special character.")
+
+    def _make_jwt(self, user: model.AuthUser, remember_me: bool = False) -> str:
+        """
+        Issues a signed RS256 JWT for the given user.
+
+        If remember_me is True, the token is valid for up to 30 days. Otherwise the standard jwt_expiry_minutes setting is used.
+        """
+        if remember_me:
+            expiry = datetime.now(timezone.utc) + timedelta(days=30)
+        else:
+            expiry = datetime.now(timezone.utc) + timedelta(
+                minutes=SETTINGS.jwt_expiry_minutes
+            )
+
+        payload = {
+            "sub": str(user.user_id),
+            "email": user.email,
+            "iss": SETTINGS.jwt_issuer,
+            "exp": expiry,
+        }
+        return jwt.encode(payload, self._get_private_key(), algorithm="RS256")
+
     def register(self, email: str, password: str, display_name: str) -> str:
         """
         Registers a new user account.
@@ -51,6 +113,8 @@ class AuthModule:
 
         Raises ValueError if email already exists.
         """
+        self._validate_password(password)
+
         with database.get_session() as session:
             # Check if email already exists
             existing = (
@@ -74,6 +138,7 @@ class AuthModule:
 
             # Create new user
             new_user = model.AuthUser(
+                name=display_name,
                 email=email,
                 hash_password=hashed_password,
                 totp_secret=encrypted_secret,
@@ -91,6 +156,8 @@ class AuthModule:
             # Generate QR code URI for authenticator app
             totp = pyotp.TOTP(totp_secret)
             qr_uri = totp.provisioning_uri(name=email, issuer_name="CKH ASC")
+
+            self.send_verification_email(new_user.user_id, email)
 
             return qr_uri
 
@@ -149,9 +216,14 @@ class AuthModule:
             user.totp_enabled = True
             session.commit()
 
+            AuditLogModule().post_audit(
+                PermissionCategory.AUTH,
+                f"Two-factor authentication was enabled for {email}",
+            )
+
             return True
 
-    def login(self, email: str, password: str) -> dict:
+    def login(self, email: str, password: str, remember_me: bool = False) -> dict:
         """
         First step of login - verifies email and password.
 
@@ -178,6 +250,12 @@ class AuthModule:
             if user.admin_locked:
                 raise ValueError("Account locked. Please contact an administrator.")
 
+            # Check if email verified
+            if not user.email_verified:
+                raise ValueError(
+                    "Please verify your email address before logging in. Check your inbox."
+                )
+
             # Check temporary lockout
             if user.locked_until and user.locked_until > datetime.now(timezone.utc):
                 raise ValueError("Account temporarily locked. Please try again later.")
@@ -195,10 +273,20 @@ class AuthModule:
                         minutes=10
                     )
 
+                    AuditLogModule().post_audit(
+                        PermissionCategory.AUTH,
+                        f"Temporarily locked {user.email} due to {user.failed_attempt} failed logins",
+                    )
+
                 # After 6 total failures - permanent lock
                 if user.failed_attempt >= 6:
                     user.admin_locked = True
                     user.locked_until = None
+
+                    AuditLogModule().post_audit(
+                        PermissionCategory.AUTH,
+                        f"Permanently locked {user.email} due to {user.failed_attempt} failed logins",
+                    )
 
                 session.commit()
                 raise ValueError("Invalid email or password")
@@ -210,19 +298,22 @@ class AuthModule:
 
             # JWT issual if user has not enabled TOTP
             if not user.totp_enabled:
-                payload = {
-                    "sub": str(user.user_id),
-                    "email": user.email,
-                    "iss": SETTINGS.jwt_issuer,
-                    "exp": datetime.now(timezone.utc)
-                    + timedelta(minutes=SETTINGS.jwt_expiry_minutes),
+                token = self._make_jwt(user, remember_me)
+                return {
+                    "challenge_token": None,
+                    "token": token,
+                    "remember_me": remember_me,
                 }
-                token = jwt.encode(payload, self._get_private_key(), algorithm="RS256")
-                return {"challenge_token": None, "token": token}
             # Return challenge token
-            return {"challenge_token": f"challenge:{user.user_id}", "token": None}
+            return {
+                "challenge_token": f"challenge:{user.user_id}",
+                "token": None,
+                "remember_me": remember_me,
+            }
 
-    def verify_otp(self, email: str, code: str, challenge_token: str) -> str:
+    def verify_otp(
+        self, email: str, code: str, challenge_token: str, remember_me: bool = False
+    ) -> str:
         """
         Second step of login - verifies TOTP code and issues JWT.
 
@@ -262,19 +353,7 @@ class AuthModule:
             user.last_login = datetime.now(timezone.utc)
             session.commit()
 
-            # JWT payload
-            payload = {
-                "sub": str(user.user_id),
-                "email": user.email,
-                "iss": SETTINGS.jwt_issuer,
-                "exp": datetime.now(timezone.utc)
-                + timedelta(minutes=SETTINGS.jwt_expiry_minutes),
-            }
-
-            # Sign the JWT with RSA private key
-            token = jwt.encode(payload, self._get_private_key(), algorithm="RS256")
-
-            return token
+            return self._make_jwt(user, remember_me=remember_me)
 
     def change_password(
         self, user_id: int, current_password: str, new_password: str
@@ -298,8 +377,13 @@ class AuthModule:
             except VerifyMismatchError:
                 raise ValueError("Current password is incorrect")
 
+            self._validate_password(new_password)
             user.hash_password = ph.hash(new_password)
             session.commit()
+
+        AuditLogModule().post_audit(
+            PermissionCategory.AUTH, f"Password was changed for {user.email}"
+        )
 
     def change_email(self, user_id: int, new_email: str) -> None:
         """
@@ -323,8 +407,13 @@ class AuthModule:
             if not user:
                 raise ValueError("User not found")
 
+            old_email = user.email
             user.email = new_email
             session.commit()
+
+        AuditLogModule().post_audit(
+            PermissionCategory.AUTH, f"Email changed from {old_email} to {new_email}"
+        )
 
     def disable_totp(self, user_id: int) -> None:
         """
@@ -338,3 +427,165 @@ class AuthModule:
 
             user.totp_enabled = False
             session.commit()
+
+        AuditLogModule().post_audit(
+            PermissionCategory.AUTH,
+            f"Two-factor authentication was disabled for {user.email}",
+        )
+
+    def forgot_password(self, email: str) -> None:
+        """
+        Generates a password reset token and sends a reset email.
+        """
+        with database.get_session() as session:
+            user = (
+                session.query(model.AuthUser)
+                .filter(model.AuthUser.email == email)
+                .first()
+            )
+            if not user:
+                return
+
+            # Invalidate any existing unused tokens for this user
+            session.execute(
+                sql_update(model.PasswordResetToken)
+                .where(model.PasswordResetToken.user_id == user.user_id)
+                .where(model.PasswordResetToken.used == false())
+                .values(used=True)
+            )
+
+            token = secrets.token_urlsafe(48)
+            reset_token = model.PasswordResetToken(
+                user_id=user.user_id,
+                token=token,
+                expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+                used=False,
+            )
+            session.add(reset_token)
+            session.commit()
+
+            frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
+            reset_link = f"{frontend_url}/auth/reset-password?token={token}"
+
+            reset_email = Email(
+                recipients=[email],
+                subject="Reset your password",
+                content=(
+                    f"Hi,\n\n"
+                    f"You requested a password reset for your account.\n\n"
+                    f"{reset_link}\n\n"
+                    f"If you did not request this, you can safely ignore this email."
+                ),
+            )
+
+            provider = get_module_config(
+                session, NotificationsConfig
+            ).transactional_email_provider
+            if provider is None:
+                if SETTINGS.local_deployment:
+                    print(
+                        f"[DEV] No mail sender configured. Reset link for {email}: {reset_link}"
+                    )
+
+            mail_module.send_mail(session, reset_email, provider)
+            session.commit()
+
+    def reset_password(self, token: str, new_password: str) -> None:
+        """
+        Resets the user's password using a valid reset token.
+        """
+        with database.get_session() as session:
+            reset_token = (
+                session.query(model.PasswordResetToken)
+                .filter(model.PasswordResetToken.token == token)
+                .first()
+            )
+
+            if not reset_token:
+                raise ValueError("Invalid or expired reset token")
+            if reset_token.used:
+                raise ValueError("Reset token has already been used")
+            if reset_token.expires_at < datetime.now(timezone.utc):
+                raise ValueError("Reset token has expired")
+
+            user = session.get(model.AuthUser, reset_token.user_id)
+            if not user:
+                raise ValueError("User not found")
+
+            self._validate_password(new_password)
+            user.hash_password = ph.hash(new_password)
+            reset_token.used = True
+            session.commit()
+
+            AuditLogModule().post_audit(
+                PermissionCategory.AUTH,
+                f"Password reset completed for {user.email}",
+            )
+
+    def send_verification_email(self, user_id: int, email: str) -> None:
+        """
+        Generates an email verification token and sends a verification email.
+        """
+        with database.get_session() as session:
+            token = secrets.token_urlsafe(48)
+            verification_token = model.EmailVerificationToken(
+                user_id=user_id,
+                token=token,
+                expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+            )
+            session.add(verification_token)
+            session.commit()
+
+            frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
+            verify_link = f"{frontend_url}/auth/verify-email?token={token}"
+
+            provider = get_module_config(
+                session, NotificationsConfig
+            ).transactional_email_provider
+            if provider is None:
+                if SETTINGS.local_deployment:
+                    print(
+                        f"[DEV] No mail sender configured. Verify link for {email}: {verify_link}"
+                    )
+
+            verify_email = Email(
+                recipients=[email],
+                subject="Verify your email address",
+                content=(
+                    f"Hi,\n\n"
+                    f"Please verify your email address by clicking the link below:\n\n"
+                    f"{verify_link}\n\n"
+                    f"This link expires in 24 hours.\n\n"
+                    f"If you did not create an account, you can safely ignore this email."
+                ),
+            )
+            mail_module.send_mail(session, verify_email, provider)
+
+    def verify_email(self, token: str) -> None:
+        """
+        Verifies a user's email address using the provided token.
+        """
+        with database.get_session() as session:
+            verification_token = (
+                session.query(model.EmailVerificationToken)
+                .filter(model.EmailVerificationToken.token == token)
+                .first()
+            )
+
+            if not verification_token:
+                raise ValueError("Invalid or expired verification token")
+            if verification_token.expires_at < datetime.now(timezone.utc):
+                raise ValueError("Verification token has expired")
+
+            user = session.get(model.AuthUser, verification_token.user_id)
+            if not user:
+                raise ValueError("User not found")
+
+            user.email_verified = True
+            session.delete(verification_token)
+            session.commit()
+
+            AuditLogModule().post_audit(
+                PermissionCategory.AUTH,
+                f"Email verified for {user.email}",
+            )

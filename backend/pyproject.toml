@@ -20,6 +20,8 @@ dependencies = [
     "google-auth",
     "google-auth-httplib2",
     "httpx>=0.28.1",
+    "google-auth-oauthlib>=1.5.0",
+    "alembic[tz]>=1.20.1",
 ]
 
 [dependency-groups]
@@ -40,4 +42,27 @@ follow_untyped_imports = true
 [tool.pytest]
 markers = [
     "logged_out",
+    "integration: tests that communicate with external services",
 ]
+
+
+[tool.alembic]
+script_location = "%(here)s/alembic"
+file_template = "%%(year)d_%%(month).2d_%%(day).2d_%%(hour).2d%%(minute).2d-%%(rev)s_%%(slug)s"
+prepend_sys_path = ["."]
+timezone = "utc"
+
+[[tool.alembic.post_write_hooks]]
+# Format revisions using ruff
+name = "ruff"
+type = "module"
+module = "ruff"
+options = "format REVISION_SCRIPT_FILENAME"
+
+[[tool.alembic.post_write_hooks]]
+# Lint revisions using ruff
+name = "ruff"
+type = "module"
+module = "ruff"
+options = "check --fix REVISION_SCRIPT_FILENAME"
+
