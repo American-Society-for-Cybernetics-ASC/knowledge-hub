@@ -15,6 +15,7 @@ from member_application.application_module import (
 )
 from auth_module import authorized, permissions, user_id
 from . import application_module
+from audit_log.module import AuditLogModule
 
 member_application_router = APIRouter(
     prefix="/membership/application", tags=["membership", "application"]
@@ -153,9 +154,12 @@ def approve_application(
             return ReadMembershipApplication.from_db_model(
                 application_module.approve_application(session, application_id)
             )
+
+        AuditLogModule().post_audit(
+            PermissionCategory.MEMBERSHIP, f"Membership application approved for {application_id}"
+        )
     except ApplicationNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
-
 
 @member_application_router.post("/{application_id}/deny")
 def deny_application(
@@ -168,9 +172,12 @@ def deny_application(
             return ReadMembershipApplication.from_db_model(
                 application_module.deny_application(session, application_id)
             )
+
+        AuditLogModule().post_audit(
+            PermissionCategory.MEMBERSHIP, f"Membership application denied for {application_id}"
+        )
     except ApplicationNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
-
 
 @member_application_router.post("/{application_id}/request-revision")
 def request_revision(
@@ -183,6 +190,10 @@ def request_revision(
             return ReadMembershipApplication.from_db_model(
                 application_module.request_revision(session, application_id)
             )
+
+        AuditLogModule().post_audit(
+            PermissionCategory.MEMBERSHIP, f"Membership application revision requested for {application_id}"
+        )
     except ApplicationNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
 

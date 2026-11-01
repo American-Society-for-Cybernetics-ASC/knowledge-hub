@@ -12,6 +12,7 @@ import database
 from database.types import MailProviderType, PermissionCategory
 from .model import Email, FailedEmail, RedactedEmail
 from . import mail_module
+from audit_log.module import AuditLogModule
 
 
 mail_router = APIRouter(prefix="/mail", tags=["mail"])
@@ -111,6 +112,12 @@ def post_mail_sender(
     with database.with_transaction() as session:
         record = provider.to_db_model()
         session.add(record)
+
+    AuditLogModule().post_audit(
+        PermissionCategory.MAIL, f"Mail sender created named {provider.name}"
+    )
+
+    
     return ReadMailSender.from_db_model(record)
 
 
@@ -157,6 +164,10 @@ def patch_mail_sender(
                 record  # type: ignore
             )
 
+        AuditLogModule().post_audit(
+            PermissionCategory.MAIL, f"Mail sender updated named {record.name}"
+        )
+
         return ReadMailSender.from_db_model(record)
 
 
@@ -177,5 +188,9 @@ def test_mail_provider(
     )
     try:
         mail_module.handle_send_email(test_email, body.provider.to_db_model())
+
+        AuditLogModule().post_audit(
+            PermissionCategory.MAIL, f"Test email sent to {body.email}"
+        )
     except Exception as e:
         raise HTTPException(500, str(e))
