@@ -9,7 +9,9 @@ from utils.module_config import get_module_config
 import database
 from database.module_configs import NotificationsConfig
 from utils import BaseModel
+from utils.pagination import Page, PageParams
 from . import NotificationsModule
+from audit_log.module import AuditLogModule
 
 
 notifications_router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -23,18 +25,28 @@ class NotificationResponse(BaseModel):
     read: bool
 
 
+class NotificationPageParams(PageParams):
+    order: Literal["asc", "desc"] = "desc"
+
+
 @notifications_router.get("/")
 def get_notifications(
     module: Annotated[NotificationsModule, Depends(NotificationsModule)],
     user_id: int,
+    params: Annotated[NotificationPageParams, Depends()],
     unread_only: bool = False,
-) -> list[NotificationResponse]:
+) -> Page[NotificationResponse]:
     """
     Returns notifications for a user
     """
     # TODO: validate User permissions
-    notifications = module.get_notifications(user_id=user_id, unread_only=unread_only)
-    return [NotificationResponse.model_validate_sqlalchemy(n) for n in notifications]
+    notifications, total = module.get_notifications(
+        user_id=user_id, params=params, unread_only=unread_only
+    )
+    return Page(
+        items=[NotificationResponse.model_validate_sqlalchemy(n) for n in notifications],
+        total=total,
+    )
 
 
 @notifications_router.patch("/{notification_id}/read")
@@ -87,5 +99,9 @@ def patch_notification_config(
             config.email_provider_id = None
         elif patch.email_provider_id is not None:
             config.email_provider_id = patch.email_provider_id
+
+        AuditLogModule().post_audit(
+            PermissionCategory.NOTIFICATIONS, f"Notification email provider updated"
+        )
 
         return ReadNotificationConfig.from_db_model(config)

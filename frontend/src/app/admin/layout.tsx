@@ -13,6 +13,7 @@ export default function AdminNav({ children }: { children: React.ReactNode }) {
           { label: "Notifications", href: "/admin/notifications" },
           { label: "Audit Log", href: "/admin/audit" },
           { label: "Mail", href: "/admin/mail" },
+          { label: "Mailing Lists", href: "/admin/mailing-list"},
           { label: "Payments", href: "/admin/payments" },
           { label: "Memberships", href: "/admin/memberships" },
           { label: "Email Templates", href: "/admin/email-templates" },

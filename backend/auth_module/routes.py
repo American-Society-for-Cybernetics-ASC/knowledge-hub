@@ -4,6 +4,7 @@ import database
 from database import model
 
 from utils import BaseModel
+from utils.pagination import Page, PageParams, paginate
 from . import AuthModule, user_id, permissions, authorized
 from auth_module.model import Permissions, PermissionTier
 from database.types import PermissionCategory
@@ -12,6 +13,9 @@ from sqlalchemy import select
 
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
+
+# Cookie valid time for "Remember ME" sessions (In seconds)
+_REMEMBER_ME_MAX_AGE = 30 * 24 * 60 * 60
 
 
 # Request schemas
@@ -26,12 +30,14 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+    remember_me: bool = False
 
 
 class VerifyOTPRequest(BaseModel):
     email: str
     code: str
     challenge_token: str
+    remember_me: bool = False
 
 
 class ConfirmTOTPRequest(BaseModel):
@@ -162,15 +168,19 @@ def login(
         result = module.login(
             email=req.email,
             password=req.password,
+            remember_me=req.remember_me,
         )
         if not result["challenge_token"]:
-            response.set_cookie(
+            cookie_kwargs: dict = dict(
                 key="access_token",
                 value=result["token"],
                 httponly=True,
                 secure=True,
                 samesite="strict",
             )
+            if result.get("remember_me"):
+                cookie_kwargs["max_age"] = _REMEMBER_ME_MAX_AGE
+            response.set_cookie(**cookie_kwargs)
         return LoginResponse(
             challenge_token=result["challenge_token"],
             message="Login successful."
@@ -196,14 +206,18 @@ def verify_otp(
             email=req.email,
             code=req.code,
             challenge_token=req.challenge_token,
+            remember_me=req.remember_me,
         )
-        response.set_cookie(
+        cookie_kwargs: dict = dict(
             key="access_token",
             value=token,
             httponly=True,
             secure=True,
             samesite="strict",
         )
+        if req.remember_me:
+            cookie_kwargs["max_age"] = _REMEMBER_ME_MAX_AGE
+        response.set_cookie(**cookie_kwargs)
         return {"message": "Login successful."}
     except ValueError as e:
         raise HTTPException(status_code=401, detail=str(e))
@@ -307,12 +321,26 @@ def disable_totp(
 
 @auth_router.get("/users")
 def list_users(
+    params: Annotated[PageParams, Depends()],
+    tier: PermissionTier | None = None,
     _=Depends(authorized(["auth"], PermissionTier.manager)),
-) -> list[dict]:
-    """List all users with their permission tiers. Requires manager or above."""
+) -> Page[dict]:
+    """Page users and their permission tiers. Requires manager or above."""
     with database.get_session() as session:
-        users = session.query(model.AuthUser).all()
-        return [
+        stmt = select(model.AuthUser)
+        # Filter by tier if provided
+        if tier is not None:
+            stmt = stmt.where(model.AuthUser.permissions["tier"].as_string() == tier.value)
+
+        # Order by name for consistent pagination
+        users, total = paginate(
+            session,
+            stmt,
+            params,
+            {"name": model.AuthUser.name, "email": model.AuthUser.email},
+            "name",
+        )
+        return Page(items=[
             {
                 "user_id": u.user_id,
                 "email": u.email,
@@ -330,7 +358,7 @@ def list_users(
                 else {},
             }
             for u in users
-        ]
+        ], total=total)
 
 
 @auth_router.post("/users/{target_user_id}/permissions")

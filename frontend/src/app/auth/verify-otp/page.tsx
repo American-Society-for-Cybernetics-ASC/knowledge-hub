@@ -14,16 +14,19 @@ export default function VerifyOTPPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [challengeToken, setChallengeToken] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
 
   useEffect(() => {
     const storedEmail = sessionStorage.getItem("auth_email");
     const storedToken = sessionStorage.getItem("challenge_token");
+    const storedRememberMe = sessionStorage.getItem("remember_me") === "true";
     if (!storedEmail || !storedToken) {
       router.push("/auth/login");
       return;
     }
     setEmail(storedEmail);
     setChallengeToken(storedToken);
+    setRememberMe(storedRememberMe);
   }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -32,9 +35,10 @@ export default function VerifyOTPPage() {
     setLoading(true);
 
     try {
-      await verifyOTP({ email, code, challenge_token: challengeToken });
+      await verifyOTP({ email, code, challenge_token: challengeToken, remember_me: rememberMe, });
       sessionStorage.removeItem("auth_email");
       sessionStorage.removeItem("challenge_token");
+      sessionStorage.removeItem("remember_me");
       window.location.href = "/";
     } catch (err: unknown) {
       setError(getErrorMessage(err, "Invalid code. Please try again."));

@@ -4,28 +4,40 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from typing import Annotated, Literal
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from auth_module import authorized
 from auth_module.model import PermissionTier
 from database.mail_providers import GmailAppPasswordMailProvider, GmailOauthMailProvider
 from database.model import GoogleOauthGrant, MailSender
 from utils import BaseModel
+from utils.pagination import Page, PageParams
 import database
 from database.types import MailProviderType, PermissionCategory
 from .model import Email, FailedEmail, RedactedEmail
 from . import mail_module
+from audit_log.module import AuditLogModule
 
 
 mail_router = APIRouter(prefix="/mail", tags=["mail"])
 
 
+class FailedEmailPageParams(PageParams):
+    order: Literal["asc", "desc"] = "desc"
+
+
 @mail_router.get("/failed")
 def get_failed_emails(
+    params: Annotated[FailedEmailPageParams, Query()],
     _=Depends(authorized([PermissionCategory.MAIL], PermissionTier.manager)),
-) -> list[FailedEmail[RedactedEmail]]:
-    """Get all failed emails"""
-    with database.with_transaction() as session:
-        return list(map(FailedEmail.redact, mail_module.get_failed_emails(session)))
+) -> Page[FailedEmail[RedactedEmail]]:
+    """Get a sorted page of failed emails."""
+    with database.get_session() as session:
+        page = mail_module.get_failed_emails(session, params)
+        return Page(items=[email.redact() for email in page.items], total=page.total)
 
 
 class ReadGmailAppPasswordMailProvider(BaseModel):
@@ -146,6 +158,12 @@ def post_mail_sender(
     with database.with_transaction() as session:
         record = provider.to_db_model(session)
         session.add(record)
+
+    AuditLogModule().post_audit(
+        PermissionCategory.MAIL, f"Mail sender created named {provider.name}"
+    )
+
+    
     return ReadMailSender.from_db_model(record)
 
 
@@ -201,6 +219,10 @@ def patch_mail_sender(
                 record  # type: ignore
             )
 
+        AuditLogModule().post_audit(
+            PermissionCategory.MAIL, f"Mail sender updated named {record.name}"
+        )
+
         return ReadMailSender.from_db_model(record)
 
 
@@ -221,6 +243,9 @@ def test_mail_provider(
     )
     try:
         with database.with_transaction() as session:
+            AuditLogModule().post_audit(
+                PermissionCategory.MAIL, f"Test email sent to {body.email}"
+            )
             mail_module.handle_send_email(
                 session, test_email, body.provider.to_db_model(session)
             )
