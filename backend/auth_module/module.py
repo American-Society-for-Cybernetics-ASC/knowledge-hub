@@ -17,7 +17,7 @@ import os
 import secrets
 from mail import mail_module
 from mail.model import Email
-from sqlalchemy import update as sql_update
+from sqlalchemy import false, update as sql_update
 
 ph = PasswordHasher()
 
@@ -156,7 +156,7 @@ class AuthModule:
             qr_uri = totp.provisioning_uri(name=email, issuer_name="CKH ASC")
 
             self.send_verification_email(new_user.user_id, email)
-            
+
             return qr_uri
 
     def get_totp_setup(self, email: str) -> str:
@@ -249,8 +249,10 @@ class AuthModule:
 
             # Check if email verified
             if not user.email_verified:
-                raise ValueError("Please verify your email address before logging in. Check your inbox.")
-            
+                raise ValueError(
+                    "Please verify your email address before logging in. Check your inbox."
+                )
+
             # Check temporary lockout
             if user.locked_until and user.locked_until > datetime.now(timezone.utc):
                 raise ValueError("Account temporarily locked. Please try again later.")
@@ -433,7 +435,7 @@ class AuthModule:
             session.execute(
                 sql_update(model.PasswordResetToken)
                 .where(model.PasswordResetToken.user_id == user.user_id)
-                .where(model.PasswordResetToken.used == False)
+                .where(model.PasswordResetToken.used == false())
                 .values(used=True)
             )
 
@@ -442,19 +444,13 @@ class AuthModule:
                 user_id=user.user_id,
                 token=token,
                 expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-                used=False
+                used=False,
             )
             session.add(reset_token)
             session.commit()
 
             frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
             reset_link = f"{frontend_url}/auth/reset-password?token={token}"
-
-            provider = session.query(model.MailSender).first()
-            if provider is None:
-                if SETTINGS.local_deployment:
-                    print(f"[DEV] No mail sender configured. Reset link for {email}: {reset_link}")
-                return
 
             reset_email = Email(
                 recipients=[email],
@@ -466,6 +462,14 @@ class AuthModule:
                     f"If you did not request this, you can safely ignore this email."
                 ),
             )
+
+            provider = session.query(model.MailSender).first()
+            if provider is None:
+                if SETTINGS.local_deployment:
+                    print(
+                        f"[DEV] No mail sender configured. Reset link for {email}: {reset_link}"
+                    )
+
             mail_module.send_mail(session, reset_email, provider)
 
     def reset_password(self, token: str, new_password: str) -> None:
@@ -520,7 +524,9 @@ class AuthModule:
             provider = session.query(model.MailSender).first()
             if provider is None:
                 if SETTINGS.local_deployment:
-                    print(f"[DEV] No mail sender configured. Verify link for {email}: {verify_link}")
+                    print(
+                        f"[DEV] No mail sender configured. Verify link for {email}: {verify_link}"
+                    )
                 return
 
             verify_email = Email(

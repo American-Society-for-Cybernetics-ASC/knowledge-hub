@@ -1,3 +1,5 @@
+import typing
+
 from sqlalchemy.orm import Session
 
 import database
@@ -22,3 +24,5 @@ def handle_successful_payment(session: Session, payment: database.model.Payment)
             )
         case ProductType.DONATION:
             pass  # TODO
+        case _:
+            typing.assert_never(payment.product)

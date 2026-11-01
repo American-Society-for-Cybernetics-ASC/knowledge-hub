@@ -27,6 +27,7 @@ from .types import (
     PermissionCategory,
     PaymentStatus,
     ProductType,
+    StringArray,
     TransactionStatus,
     TZDateTime,
 )
@@ -44,7 +45,9 @@ class Member(Base):
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     dues_email_step: Mapped[DuesEmailStep] = mapped_column(default=DuesEmailStep.NONE)
 
-    profile = relationship("Profile", back_populates="member", uselist=False, cascade="all, delete-orphan")
+    profile = relationship(
+        "Profile", back_populates="member", uselist=False, cascade="all, delete-orphan"
+    )
     member_type: Mapped[MemberType | None] = relationship(
         "MemberType", uselist=False, lazy="joined"
     )
@@ -55,13 +58,13 @@ class Member(Base):
         "MemberMatching",
         foreign_keys="MemberMatching.active_member_id",
         back_populates="active_member",
-        cascade="all, delete-orphan"
+        cascade="all, delete-orphan",
     )
     incoming_matches = relationship(
         "MemberMatching",
         foreign_keys="MemberMatching.suggested_member_id",
         back_populates="suggested_member",
-        cascade="all, delete-orphan"
+        cascade="all, delete-orphan",
     )
 
     auth_user: Mapped[AuthUser] = relationship("AuthUser")
@@ -379,11 +382,22 @@ class Newsletter(Base):
 class PasswordResetToken(Base):
     __tablename__ = "password_reset_tokens"
     id = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
-    user_id = mapped_column(Integer, ForeignKey("auth_users.user_id", ondelete="CASCADE"), nullable=False)
+    user_id = mapped_column(
+        Integer, ForeignKey("auth_users.user_id", ondelete="CASCADE"), nullable=False
+    )
     token = mapped_column(String(64), unique=True, nullable=False)
     expires_at = mapped_column(TZDateTime, nullable=False)
     used = mapped_column(Boolean, nullable=False, default=False)
     created_at = mapped_column(TZDateTime, server_default=func.now())
+
+
+class GoogleOauthGrant(Base):
+    __tablename__ = "google_oauth_grant"
+
+    google_username: Mapped[str] = mapped_column(primary_key=True)
+    refresh_token: Mapped[str]
+    token: Mapped[str]
+    scopes: Mapped[list[str]] = mapped_column(StringArray)
 
 class EmailVerificationToken(Base):
     __tablename__ = "email_verification_tokens"

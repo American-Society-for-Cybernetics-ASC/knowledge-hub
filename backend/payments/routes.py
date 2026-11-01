@@ -1,4 +1,5 @@
 from typing import Annotated, Literal
+import typing
 from uuid import UUID
 import uuid
 
@@ -75,6 +76,8 @@ class AdminReadPaymentOption(BaseModel):
             case PaymentProviderType.MOCK:
                 assert isinstance(option, MockPaymentProvider)
                 provider = ReadMockPaymentProvider.from_db_model(option)
+            case _:
+                typing.assert_never(option.provider)
         return AdminReadPaymentOption(
             id=option.id,
             name=option.name,

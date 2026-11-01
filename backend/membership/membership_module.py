@@ -1,5 +1,6 @@
 from __future__ import annotations
 from datetime import datetime, timedelta, timezone
+import typing
 from uuid import UUID
 
 import sqlalchemy
@@ -307,6 +308,7 @@ def send_membership_dues_reminders(session: Session):
                             "date": member.due_date.isoformat(),
                         },
                     )
+                    member.dues_email_step = DuesEmailStep.ANNOUNCED
             case DuesEmailStep.ANNOUNCED:
                 if delta > OVERDUE_DELTA:
                     email = EmailTemplatesModule().render_template(
@@ -316,7 +318,8 @@ def send_membership_dues_reminders(session: Session):
                             "date": member.due_date.isoformat(),
                         },
                     )
-            case DuesEmailStep.OVERDUE_REMINDER:
+                    member.dues_email_step = DuesEmailStep.OVERDUE
+            case DuesEmailStep.OVERDUE:
                 if delta > OVERDUE_REMINDER_DELTA:
                     email = EmailTemplatesModule().render_template(
                         "dues_overdue_reminder",
@@ -325,6 +328,11 @@ def send_membership_dues_reminders(session: Session):
                             "date": member.due_date.isoformat(),
                         },
                     )
+                member.dues_email_step = DuesEmailStep.OVERDUE_REMINDER
+            case DuesEmailStep.OVERDUE_REMINDER:
+                pass
+            case _:
+                typing.assert_never(member.dues_email_step)
 
         if email is not None:
             subject, body = email

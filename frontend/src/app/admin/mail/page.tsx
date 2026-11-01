@@ -77,7 +77,7 @@ function ProviderForm() {
     <>
       {sender !== undefined && (
         <MailSenderDialog
-          option={sender}
+          sender={sender}
           isOpen
           onClose={() => setSender(undefined)}
           mutate={mutate}

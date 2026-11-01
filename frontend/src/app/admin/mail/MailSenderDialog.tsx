@@ -1,17 +1,21 @@
+"use client";
 import { useAddError } from "@/components/layout/ErrorContext";
 import { backendFetch } from "@/lib/api/client";
 import {
   PatchMailSender,
+  PostMailProvider,
   PostMailSender,
-  MailProvider,
+  ReadGmailAppPasswordMailProvider,
+  ReadGmailOauthMailProvider,
+  ReadMailProvider,
   ReadMailSender,
-  GmailAppPasswordMailProvider,
   TestMailProvider,
 } from "@/types/mail";
-import { Info } from "@mui/icons-material";
+import { Add, Info, Refresh } from "@mui/icons-material";
 import {
   Alert,
   Button,
+  Container,
   Dialog,
   DialogActions,
   DialogContent,
@@ -23,20 +27,22 @@ import {
   Link,
   MenuItem,
   Select,
+  Skeleton,
   Stack,
   TextField,
 } from "@mui/material";
 import { useEffect, useState } from "react";
+import useSWR from "swr";
 
 export default function MailSenderDialog({
   isOpen,
   onClose,
-  option: sender,
+  sender,
   mutate,
 }: {
   isOpen: boolean;
   onClose: () => void;
-  option: ReadMailSender | "new";
+  sender: ReadMailSender | "new";
   mutate: () => void;
 }) {
   const addError = useAddError();
@@ -44,30 +50,32 @@ export default function MailSenderDialog({
   const base: Partial<ReadMailSender> = sender === "new" ? {} : sender;
 
   const [providerType, setProviderType] = useState<
-    MailProvider["provider_type"]
+    PostMailProvider["provider_type"]
   >(base.provider?.provider_type || "gmail_app_password");
-  const [provider, setProvider] = useState<MailProvider | undefined>(
-    base.provider,
-  );
-  const [name, setName] = useState<string | undefined>(base.name);
-  const [description, setDescription] = useState<string | undefined>(
-    base.description,
-  );
+  const [provider, setProvider] = useState<PostMailProvider | undefined>();
+  const [name, setName] = useState<string | undefined>(undefined);
+  const [description, setDescription] = useState<string | undefined>(undefined);
 
   const [testing, setTesting] = useState<boolean>(false);
 
-  const dirty: Partial<ReadMailSender> = {
+  const dirty: Partial<PostMailSender> = {
     name,
     description,
     provider,
   };
 
-  const current: Partial<ReadMailSender> = { ...base, ...dirty };
+  const current: Partial<PostMailSender> = {
+    // I.e. once set to "", stop showing the original
+    name: dirty.name !== undefined ? dirty.name : base.name,
+    description: dirty.description !== undefined ? dirty.description : base.description,
+    // base.provider isn't a valid PostMailProvider (sensitive fields aren't included)
+    provider: dirty.provider,
+  };
 
   const isDirty = Object.values(dirty).some((p) => p !== undefined);
   const readyToCreate = provider !== undefined && name && description;
   const readyToPatch =
-    isDirty && (provider !== undefined || name || description);
+    isDirty && name !== "" && description != "";
 
   async function handleSubmit() {
     if (sender === "new" && readyToCreate) {
@@ -89,7 +97,7 @@ export default function MailSenderDialog({
     }
     if (sender !== "new" && readyToPatch) {
       const body: PatchMailSender = dirty;
-      await backendFetch(`/mail/senders/${sender.id}`, {
+      await backendFetch(`/mail/senders/${base.id}`, {
         method: "PATCH",
         body: JSON.stringify(body),
       })
@@ -105,7 +113,18 @@ export default function MailSenderDialog({
   switch (providerType) {
     case "gmail_app_password":
       form = (
-        <GmailAppPasswordForm provider={provider} setProvider={setProvider} />
+        <GmailAppPasswordForm
+          baseProvider={base.provider}
+          setProvider={setProvider}
+        />
+      );
+      break;
+    case "gmail_oauth":
+      form = (
+        <GmailOauthForm
+          baseProvider={base.provider}
+          setProvider={setProvider}
+        />
       );
       break;
     default:
@@ -134,13 +153,14 @@ export default function MailSenderDialog({
                 disabled={sender !== "new"} // Currently can't change provider type.
                 onChange={(e) =>
                   setProviderType(
-                    e.target.value as MailProvider["provider_type"],
+                    e.target.value as PostMailProvider["provider_type"],
                   )
                 }
               >
                 <MenuItem value={"gmail_app_password"}>
                   Gmail (via App Password)
                 </MenuItem>
+                <MenuItem value={"gmail_oauth"}>Gmail (via OAuth)</MenuItem>
               </Select>
             </FormControl>
             <TextField
@@ -184,7 +204,7 @@ export default function MailSenderDialog({
         </Button>
         <Button
           variant="contained"
-          disabled={sender == "new" ? !readyToCreate : !readyToPatch}
+          disabled={sender === "new" ? !readyToCreate : !readyToPatch}
           type={"submit"}
           form="provider-form"
         >
@@ -200,7 +220,7 @@ function TestingDialog({
   provider,
 }: {
   onClose: () => void;
-  provider: MailProvider;
+  provider: PostMailProvider;
 }) {
   const [email, setEmail] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
@@ -273,25 +293,25 @@ function TestingDialog({
 }
 
 function GmailAppPasswordForm({
-  provider,
+  baseProvider,
   setProvider,
 }: {
-  provider: MailProvider | undefined;
-  setProvider: (value?: MailProvider) => void;
+  baseProvider: ReadMailProvider | undefined;
+  setProvider: (value: PostMailProvider | undefined) => void;
 }) {
   const asGmailAPProvider = (
-    provider && provider.provider_type === "gmail_app_password" ? provider : {}
-  ) as Partial<GmailAppPasswordMailProvider>;
+    baseProvider && baseProvider.provider_type === "gmail_app_password"
+      ? baseProvider
+      : {}
+  ) as Partial<ReadGmailAppPasswordMailProvider>;
 
   const [google_username, setGoogleUsername] = useState(
     asGmailAPProvider.google_username || "",
   );
-  const [app_password, setAppPassword] = useState(
-    asGmailAPProvider.app_password || "",
-  );
+  const [app_password, setAppPassword] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    const provider: MailProvider | undefined =
+    const provider: PostMailProvider | undefined =
       (google_username &&
         app_password && {
           provider_type: "gmail_app_password",
@@ -305,11 +325,14 @@ function GmailAppPasswordForm({
   return (
     <>
       <TextField
-        required
+        required={baseProvider === undefined}
         name="google_username"
         type="email"
         value={google_username}
         onChange={(e) => {
+            if (app_password === undefined) {
+              setAppPassword("");
+            }
           setGoogleUsername(e.target.value);
         }}
         label="Google Username (email)"
@@ -318,10 +341,16 @@ function GmailAppPasswordForm({
       <Grid container direction="row">
         <Grid size={11}>
           <TextField
-            required
+            required={baseProvider === undefined}
             type="password"
             name="app_password"
-            value={app_password}
+            // Indicate that it is currently filled out, even though we aren't allowed to know its current value
+            value={app_password === undefined ? "___________" : app_password}
+            onKeyDown={() => {
+              if (app_password === undefined) {
+                setAppPassword("");
+              }
+            }}
             onChange={(e) => {
               setAppPassword(e.target.value);
             }}
@@ -334,6 +363,90 @@ function GmailAppPasswordForm({
           <Link href="https://support.google.com/accounts/answer/185833">
             <Info></Info>
           </Link>
+        </Grid>
+      </Grid>
+    </>
+  );
+}
+
+function GmailOauthForm({
+  baseProvider,
+  setProvider,
+}: {
+  baseProvider: ReadMailProvider | undefined;
+  setProvider: (value: PostMailProvider | undefined) => void;
+}) {
+  const addError = useAddError();
+  const { data, mutate } = useSWR<string[]>(
+    "/mail/admin/oauth_users",
+    backendFetch,
+    {
+      onError: addError,
+    },
+  );
+
+  const asGmailOauthProvider = (
+    baseProvider && baseProvider.provider_type === "gmail_oauth"
+      ? baseProvider
+      : {}
+  ) as Partial<ReadGmailOauthMailProvider>;
+
+  const [google_username, setGoogleUsername] = useState(
+    asGmailOauthProvider.google_username || "",
+  );
+
+  useEffect(() => {
+    const provider: PostMailProvider | undefined =
+      (google_username && {
+        provider_type: "gmail_oauth",
+        google_username,
+      }) ||
+      undefined;
+    setProvider(provider);
+  }, [google_username, setProvider]);
+
+  if (!data) {
+    return <Skeleton />;
+  }
+
+  return (
+    <>
+      <Grid container direction="row">
+        <Grid size={11}>
+          <FormControl fullWidth required={baseProvider === undefined}>
+            <InputLabel id="gmail-username-label">User</InputLabel>
+            <Select
+              labelId="gmail-username-label"
+              label="User"
+              value={google_username}
+              onChange={(e) => setGoogleUsername(e.target.value)}
+            >
+              {data.map((email) => (
+                <MenuItem key={email} value={email}>
+                  {email}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        </Grid>
+        <Grid size={1}>
+          <Stack>
+            <Container
+              style={{ alignItems: "center", justifyContent: "center" }}
+            >
+              <Link
+                component={"a"}
+                href={process.env.NEXT_PUBLIC_API_URL + "/oauth/google_begin"}
+                title="Grant access to a google account"
+                target="_blank"
+              >
+                <Add></Add>
+              </Link>
+            </Container>
+            <Button onClick={() => mutate()} title="Check for changes to available accounts">
+              <Refresh></Refresh>
+            </Button>
+          </Stack>
         </Grid>
       </Grid>
     </>
