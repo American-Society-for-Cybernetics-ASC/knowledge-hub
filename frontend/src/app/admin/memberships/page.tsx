@@ -20,15 +20,15 @@ import useSWR from "swr";
 import MemberTypes from "./MembershipTypeConfig";
 import MemberStatusChip from "@/components/features/membership/MemberStatusChip";
 import ApplicationManagement from "./ApplicationManagement";
-import MembershipConfigForm from "./MembershipConfig";
+// import MembershipConfigForm from "./MembershipConfig";
 import { useAddError } from "@/components/layout/ErrorContext";
 
 export default function Page() {
   return (
     <>
       <Typography variant={"h4"}>Memberships</Typography>
-      <Typography variant={"h5"}>Config</Typography>
-      <MembershipConfigForm />
+      {/* <Typography variant={"h5"}>Config</Typography>
+      <MembershipConfigForm /> */}
       <Typography variant={"h5"}>Member Types</Typography>
       <MemberTypes />
       <Typography variant={"h5"}>Pending Applications</Typography>
