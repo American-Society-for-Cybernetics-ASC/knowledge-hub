@@ -40,7 +40,9 @@ class Member(Base):
 
     user_id = mapped_column(Integer, ForeignKey("auth_users.user_id"), primary_key=True)
     due_date: Mapped[datetime] = mapped_column(TZDateTime, nullable=False)
-    member_type_id = mapped_column(UUID, ForeignKey("member_types.id"), nullable=True)
+    member_type_id = mapped_column(
+        UUID, ForeignKey("member_types.id", ondelete="CASCADE"), nullable=True
+    )
     cancelling = mapped_column(Boolean, nullable=False, default=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     dues_email_step: Mapped[DuesEmailStep] = mapped_column(default=DuesEmailStep.NONE)
@@ -310,7 +312,7 @@ class MembershipApplication(Base):
     application_id = mapped_column(Integer, primary_key=True, index=True)
     user_id = mapped_column(Integer, ForeignKey(AuthUser.user_id), nullable=False)
     member_type_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID, ForeignKey("member_types.id"), nullable=True
+        UUID, ForeignKey("member_types.id", ondelete="CASCADE"), nullable=True
     )
     """None for out-of-date membership types"""
     status: Mapped[ApplicationStatus] = mapped_column(String, nullable=False)
