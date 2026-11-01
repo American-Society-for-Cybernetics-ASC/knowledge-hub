@@ -7,16 +7,63 @@ import { register, confirmTOTP, checkEmailVerified } from "@/lib/api/auth";
 import InlineError from "@/components/layout/InlineError";
 import { getErrorMessage } from "@/lib/errors";
 
+// OWASP password requirements
+interface PasswordCheck {
+  label: string;
+  test: (pw: string) => boolean;
+}
+
+const PASSWORD_CHECKS: PasswordCheck[] = [
+  { label: "At least 8 characters", test: (pw) => pw.length >= 8 },
+  { label: "One uppercase letter (A–Z)", test: (pw) => /[A-Z]/.test(pw) },
+  { label: "One lowercase letter (a–z)", test: (pw) => /[a-z]/.test(pw) },
+  { label: "One number (0–9)", test: (pw) => /\d/.test(pw) },
+  {
+    label: "One special character (!@#$%…)",
+    test: (pw) => /[!@#$%^&*()_+\-=\[\]{};'\":\\|,.<>\/?`~]/.test(pw),
+  },
+];
+
+function PasswordStrengthHints({ password }: { password: string }) {
+  if (!password) return null;
+
+  return (
+    <ul className="mt-2 space-y-1">
+      {PASSWORD_CHECKS.map(({ label, test }) => {
+        const passed = test(password);
+        return (
+          <li key={label} className="flex items-center gap-1.5 text-xs">
+            <span
+              className={
+                passed ? "text-green-600" : "text-gray-400"
+              }
+            >
+              {passed ? "✓" : "○"}
+            </span>
+            <span className={passed ? "text-green-700" : "text-gray-500"}>
+              {label}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+
 export default function RegisterPage() {
   const router = useRouter();
   const [step, setStep] = useState<"register" | "check-email" | "totp-choice" | "totp">("register");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [qrUri, setQrUri] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const allChecksPassed = PASSWORD_CHECKS.every(({ test }) => test(password)) && password === confirmPassword;
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Poll for email verification
@@ -119,19 +166,46 @@ export default function RegisterPage() {
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Password
               </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="w-full border border-gray-300 rounded px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="••••••••"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+              <PasswordStrengthHints password={password} />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Confirm Password
+              </label>
               <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                type={showPassword ? "text" : "password"}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="••••••••"
               />
+              {confirmPassword && password !== confirmPassword && (
+                <p className="text-xs text-red-500 mt-1">Passwords do not match</p>
+              )}
             </div>
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !allChecksPassed}
               className="w-full bg-blue-600 text-white py-2 rounded font-medium hover:bg-blue-700 disabled:opacity-50"
             >
               {loading ? "Creating account..." : "Create account"}

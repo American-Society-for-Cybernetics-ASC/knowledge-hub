@@ -65,6 +65,7 @@ export default function YourMembership() {
               <MemberStatusChip
                 active={memberData.active}
                 cancelling={memberData.cancelling}
+                dueDate={memberData.due_date}
               />
             )}
           </DescriptionListData>
@@ -100,18 +101,29 @@ export default function YourMembership() {
         )}
       </DescriptionList>
       <Box>
-        <Button
-          title="Renew membership"
-          disabled={!memberData.member_type}
-          variant="contained"
-          onClick={handleRenew}
-        >
-          Renew Membership
-        </Button>
-        {expired && (
-          <Tooltip title="The renewal duration starts from today, not when your membership exired.">
-            <Info></Info>
-          </Tooltip>
+        {!memberData.active ? (
+          <Button
+            variant="contained"
+            onClick={() => router.push("/membership/application")}
+          >
+            Rejoin
+          </Button>
+        ) : (
+          <>
+            <Button
+              title="Renew membership"
+              disabled={!memberData.member_type}
+              variant="contained"
+              onClick={handleRenew}
+            >
+              Renew Membership
+            </Button>
+            {expired && (
+              <Tooltip title="The renewal duration starts from today, not when your membership exired.">
+                <Info></Info>
+              </Tooltip>
+            )}
+          </>
         )}
       </Box>
     </>

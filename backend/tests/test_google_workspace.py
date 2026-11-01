@@ -9,6 +9,8 @@ from google.auth.transport.requests import Request
 
 from settings import SETTINGS
 
+import pytest
+
 
 def test_get_mailing_lists_mocked():
     """
@@ -18,38 +20,64 @@ def test_get_mailing_lists_mocked():
 
     mock_google = MagicMock()
 
-    mock_google.groups.return_value.list.return_value.execute.return_value = {
-        "groups": [
-            {
-                "name": "Test Group 1",
-                "description": "testing 1",
-                "email": "group1@example.com",
-            },
-            {
-                "name": "Test Group 2",
-                "description": "testing 2",
-                "email": "group2@example.com",
-            },
-        ]
+    mock_google.groups.return_value.lookup.return_value.execute.return_value = {
+        "name": "groups/123456"
+    }
+
+    mock_google.groups.return_value.get.return_value.execute.return_value = {
+        "name": "groups/123456",
+        "groupKey": {
+            "id": "group1@gmail.com"
+        },
+        "displayName": "Test Group 1",
+        "description": "testing 1",
     }
 
     with patch.object(service, "_get_service", return_value=mock_google):
-        mailing_lists = service.get()
+        mailing_list = service.get_by_email("group1@gmail.com")
 
-    assert len(mailing_lists) == 2
-    assert mailing_lists[0].name == "Test Group 1"
-    assert mailing_lists[0].email == "group1@example.com"
-    assert mailing_lists[0].description == "testing 1"
+    assert mailing_list is not None
+    assert mailing_list.name == "Test Group 1"
+    assert mailing_list.description == "testing 1"
+    assert mailing_list.email == "group1@gmail.com"
 
-    assert mailing_lists[1].name == "Test Group 2"
-    assert mailing_lists[1].email == "group2@example.com"
-    assert mailing_lists[1].description == "testing 2"
+    print("Successfully retrieved mailing list")
 
-    mock_google.groups.return_value.list.assert_called_once_with(
-        customer="my_customer",
-        pageToken=None,
+def test_get_members_mocked():
+    service = GoogleWorkspaceMailingListProvider.from_env()
+    mock_google = MagicMock()
+
+    mailing_list = MailingList(
+        name="test group",
+        email="testgroup@example.com",
     )
-    print("\nSuccessfully retrieved mailing lists")
+
+    memberships = (
+        mock_google.groups.return_value.memberships.return_value
+    )
+
+    memberships.list.return_value.execute.return_value = {
+        "memberships": [
+            {
+                "preferredMemberKey": {"id": "user1@gmail.com"},
+                "roles": [{"name": "MEMBER"}],
+            },
+            {
+                "preferredMemberKey": {"id": "user2@gmail.com"},
+                "roles": [{"name": "MEMBER"}],
+            }
+        ]
+    }
+
+    with(patch.object(service, "_get_service", return_value=mock_google),
+         patch.object(service, "_get_group_name", return_value="groups/123456"),
+    ):
+        emails = service.get_members(mailing_list)
+
+    assert emails == [
+        "user1@gmail.com",
+        "user2@gmail.com",
+    ]
 
 
 def test_add_user_mocked():
@@ -67,14 +95,25 @@ def test_add_user_mocked():
     )
     user_email = "testuser@example.com"
 
-    with patch.object(service, "_get_service", return_value=mock_google):
+    with(
+        patch.object(service, "_get_service", return_value=mock_google),
+        patch.object(service, "_get_group_name", return_value="groups/123456"),
+    ):
         service.add_user(user_email, mailing_list)
 
-    mock_google.members.return_value.insert.assert_called_once_with(
-        groupKey="testgroup@example.com",
-        body={"email": "testuser@example.com", "role": "MEMBER"},
+    mock_google.groups.return_value.memberships.return_value.create.assert_called_once_with(
+        parent="groups/123456",
+        body={
+            "preferredMemberKey": {
+                "id": "testuser@example.com",
+            },
+            "roles": [
+                {
+                    "name": "MEMBER"
+                }
+            ],
+        },
     )
-    mock_google.members.return_value.insert.return_value.execute.assert_called_once()
 
     print("\nSuccessfully tested adding a user")
 
@@ -93,15 +132,28 @@ def test_remove_user_mocked():
     )
     user_email = "testuser@example.com"
 
-    with patch.object(service, "_get_service", return_value=mock_google):
-        service.remove_user(user_email, mailing_list)
-
-    mock_google.members.return_value.delete.assert_called_once_with(
-        groupKey="testgroup@example.com",
-        memberKey="testuser@example.com",
+    memberships = (
+        mock_google.groups.return_value
+        .memberships.return_value
     )
 
-    mock_google.members.return_value.delete.return_value.execute.assert_called_once()
+    memberships.lookup.return_value.execute.return_value = {
+        "name": "groups/123456/memberships/789"
+    }
+
+    with(
+        patch.object(service, "_get_service", return_value=mock_google),
+        patch.object(service, "_get_group_name", return_value="groups/123456"),
+    ):
+        service.remove_user(user_email, mailing_list)
+
+    memberships.lookup.assert_called_once_with(
+        parent="groups/123456",
+        memberKey_id="testuser@example.com",
+    )
+
+    memberships.delete.assert_called_once_with(name="groups/123456/memberships/789")
+
 
     print("\nSuccessfully tested removing a user")
 
@@ -117,6 +169,7 @@ def test_environment_variables():
         "GOOGLE_CLOUD_PROJECT_NUMBER": SETTINGS.google_cloud_project_number,
         "GOOGLE_WORKLOAD_IDENTITY_POOL": SETTINGS.google_workload_identity_pool,
         "GOOGLE_WORKLOAD_IDENTITY_PROVIDER": SETTINGS.google_workload_identity_provider,
+        "SERVICE_ACCOUNT_EMAIL": SETTINGS.service_account_email,
     }
 
     for name, value in config.items():
@@ -158,10 +211,33 @@ def test_credentials_refresh():
 
 def test_google_service_builds():
     """
-    verify that the Google Admin Directory API client can be constructed
+    verify that the Google Cloud Identity API client can be constructed
     """
     service = GoogleWorkspaceMailingListProvider.from_env()
     google_service = service._get_service()
     assert google_service is not None
 
-    print("\nGoogle Admin API Client created successfully")
+    print("\nGoogle Cloud Identity API client created successfully")
+
+@pytest.mark.integration
+def test_get_mailing_list_live():
+    provider = GoogleWorkspaceMailingListProvider.from_env()
+
+    mailing_list = provider.get_by_email("ckh@asc-cybernetics.org")
+
+    assert mailing_list is not None
+    assert mailing_list.email is not None
+
+    print(f"\nSuccessfully retrieved {mailing_list.name} and {mailing_list.email}")
+
+@pytest.mark.integration
+def test_get_member_live():
+    provider = GoogleWorkspaceMailingListProvider.from_env()
+
+    mailing_list = provider.get_by_email("ckh@asc-cybernetics.org")
+    assert mailing_list is not None
+
+    members = provider.get_members(mailing_list)
+    assert isinstance(members, list)
+
+    print(f"\nSuccessfully retrieved {len(members)} members")

@@ -2,36 +2,16 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from members.model import MemberProfile, MemberSearchResult, ProfileUpdate
 from members.module import MemberNotFoundError, MembersModule
-import database
-from auth_module import user_id as get_authenticated_user_id
-from database import model
+from membership import current_member
 
 members_router = APIRouter(prefix="/members", tags=["member-profiles"])
 
 
 def get_current_member_id(
-    user_id: Annotated[int, Depends(get_authenticated_user_id)],
+    user_id: Annotated[int, Depends(current_member)],
 ) -> int:
-    """Resolve the authenticated user to their member ID."""
-
-    if user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-        )
-
-    with database.get_session() as session:
-        member = (
-            session.query(model.Member).filter(model.Member.user_id == user_id).first()
-        )
-
-        if member is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Member account not found",
-            )
-
-        return member.user_id
+    """Resolve a current member for profile and member-matching routes."""
+    return user_id
 
 
 # GET /members/me

@@ -6,10 +6,11 @@ import pytest
 
 from database.module_configs import MembershipsConfig
 from utils.module_config import get_module_config
-from database.types import ApplicationStatus
+from database.types import ApplicationStatus, DuesEmailStep, PermissionCategory
 from .conftest import TEST_USER_ID
 from database import model as dbmodel
 from auth_module import Permissions, PermissionTier
+from membership import membership_module
 
 
 @pytest.fixture()
@@ -345,3 +346,176 @@ def test_membership_list_requires_manager(test_server, mock_get_session):
         ).model_dump(mode="json")
         session.commit()
     assert test_server.get("/membership/admin/members").status_code == 401
+
+
+@pytest.mark.parametrize("overdue", [False, True])
+@pytest.mark.parametrize("administrator", [False, True])
+def test_deactivate_membership(
+    test_server, mock_get_session, mock_member, overdue, administrator
+):
+    due_date = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+        days=-1 if overdue else 30
+    )
+    with mock_get_session() as session:
+        session.get(dbmodel.Member, mock_member).due_date = due_date
+        session.get(dbmodel.AuthUser, TEST_USER_ID).permissions = (
+            Permissions(tier=PermissionTier.adminstrator)
+            if administrator
+            else Permissions(
+                children={
+                    PermissionCategory.MEMBERSHIP: Permissions(
+                        tier=PermissionTier.manager
+                    )
+                }
+            )
+        ).model_dump(mode="json")
+        session.commit()
+
+    assert test_server.get("/members/me").status_code == 200
+    response = test_server.post(f"/membership/member/{mock_member}/deactivate")
+    assert response.status_code == 200
+
+    with mock_get_session() as session:
+        member = session.get(dbmodel.Member, mock_member)
+        assert member.active is False
+        assert member.due_date == due_date
+        # Deactivation retains the profile rather than deleting membership data
+        assert member.profile is not None
+
+    assert test_server.get("/members/me").status_code == 403
+    response = test_server.post(f"/membership/member/{mock_member}/deactivate")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Not a current member"
+
+
+@pytest.mark.parametrize(
+    "category,tier",
+    [
+        (PermissionCategory.MEMBERSHIP, PermissionTier.moderator),
+        (PermissionCategory.PAYMENT, PermissionTier.manager),
+        (PermissionCategory.MEMBERSHIP, None),
+    ],
+)
+def test_deactivate_membership_requires_manager(
+    test_server, mock_get_session, mock_member, category, tier
+):
+    with mock_get_session() as session:
+        session.get(dbmodel.AuthUser, TEST_USER_ID).permissions = Permissions(
+            children={category: Permissions(tier=tier)}
+        ).model_dump(mode="json")
+        session.commit()
+
+    response = test_server.post(f"/membership/member/{mock_member}/deactivate")
+    assert response.status_code == 401
+    with mock_get_session() as session:
+        assert session.get(dbmodel.Member, mock_member).active is True
+
+
+@pytest.fixture
+def membership_due_dates(mock_get_session, membership_history, monkeypatch):
+    now = datetime.datetime(2026, 11, 1, tzinfo=datetime.timezone.utc)
+    monkeypatch.setattr(membership_module, "_now", lambda: now)
+    with mock_get_session() as session:
+        for member_id, days in enumerate([-1, -2, 0, 1, -3], start=1):
+            session.get(dbmodel.Member, member_id).due_date = now + datetime.timedelta(
+                days=days
+            )
+        session.commit()
+    return membership_history
+
+
+@pytest.mark.parametrize(
+    "overdue,expected",
+    [
+        (True, ["sonion", "delta"]),
+        (False, ["alpha", "charlie"]),
+        (None, ["sonion", "bravo", "alpha", "charlie", "delta"]),
+    ],
+)
+def test_membership_overdue_filter(
+    test_server, membership_due_dates, overdue, expected
+):
+    params = {} if overdue is None else {"overdue": overdue}
+    response = test_server.get("/membership/admin/members", params=params)
+    assert response.status_code == 200
+    assert response.json()["total"] == len(expected)
+    assert [member["email"] for member in response.json()["items"]] == [
+        f"{name}@example.com" for name in expected
+    ]
+
+
+def test_overdue_filter_combines_existing_filters(
+    test_server, membership_due_dates
+):
+    standard_id, student_id = membership_due_dates
+    for params, expected in [
+        ({"overdue": True, "member_type": str(standard_id)}, ["sonion"]),
+        ({"overdue": True, "member_type": str(student_id)}, []),
+        ({"overdue": True, "active": False}, []),
+        ({"overdue": False, "active": False}, ["alpha"]),
+    ]:
+        response = test_server.get("/membership/admin/members", params=params)
+        assert response.status_code == 200
+        assert response.json()["total"] == len(expected)
+        assert [member["email"] for member in response.json()["items"]] == [
+            f"{name}@example.com" for name in expected
+        ]
+
+
+@pytest.mark.parametrize("page,expected", [(0, ["delta"]), (1, ["sonion"]), (2, [])])
+def test_overdue_filter_paginates_sorted_matches(
+    test_server, membership_due_dates, page, expected
+):
+    response = test_server.get(
+        "/membership/admin/members",
+        params={
+            "overdue": True,
+            "sort": "due_date",
+            "page_size": 1,
+            "page": page,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["total"] == 2
+    assert [member["email"] for member in response.json()["items"]] == [
+        f"{name}@example.com" for name in expected
+    ]
+
+
+def test_overdue_filter_rejects_invalid_bool(test_server):
+    response = test_server.get(
+        "/membership/admin/members", params={"overdue": "invalid"}
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.logged_out
+def test_deactivate_membership_requires_authentication(test_server, mock_member):
+    response = test_server.post(f"/membership/member/{mock_member}/deactivate")
+    assert response.status_code == 401
+
+
+def test_deactivate_missing_membership(test_server):
+    response = test_server.post("/membership/member/99999/deactivate")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Not a current member"
+
+
+def test_deactivate_targets_requested_member(
+    test_server, mock_get_session, mock_member
+):
+    with mock_get_session() as session:
+        session.add(dbmodel.AuthUser(user_id=1, email="target@example.com"))
+        session.add(
+            dbmodel.Member(
+                user_id=1,
+                due_date=datetime.datetime.now(datetime.timezone.utc)
+                + datetime.timedelta(days=30),
+            )
+        )
+        session.commit()
+
+    assert test_server.post("/membership/member/1/deactivate").status_code == 200
+    with mock_get_session() as session:
+        assert session.get(dbmodel.Member, 1).active is False
+        assert session.get(dbmodel.Member, mock_member).active is True
