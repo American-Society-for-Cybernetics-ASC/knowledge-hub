@@ -1,90 +1,105 @@
 "use client";
 
-import { backendFetch } from "@/lib/api/client";
+import DataTable from "@/components/ui/DataTable";
+import { usePagedQuery } from "@/hooks/usePagedQuery";
 import {
-  Skeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
   TextField,
   Typography,
 } from "@mui/material";
 import { useState } from "react";
-import useSWR from "swr";
 
 interface AuditLog {
+  id: number;
   category: string;
   log: string;
   timestamp: string;
 }
 
-export default function AdminAuditPage() {
-  const [before, setBefore] = useState<string | undefined>();
-  const [after, setAfter] = useState<string | undefined>();
+const CATEGORIES = [
+  "mail",
+  "payment",
+  "auth",
+  "membership",
+  "mailing_lists",
+  "notifications",
+];
 
-  const { data, error } = useSWR<AuditLog[]>(
-    ["/audit_log", before, after],
-    ([url, before, after]) => {
-      const params = new URLSearchParams();
-      if (before) {
-        const beforeDate = new Date(before as string);
-        params.append("before", beforeDate.toISOString());
-      }
-      if (after) {
-        const afterDate = new Date(before as string);
-        params.append("after", afterDate.toISOString());
-      }
-      return backendFetch(`${url}?${params}`);
+export default function AdminAuditPage() {
+  const [before, setBefore] = useState("");
+  const [after, setAfter] = useState("");
+  const [category, setCategory] = useState("");
+  
+  // Query the audit log API
+  const query = usePagedQuery<AuditLog>(
+    "/audit_log",
+    {
+      before: before ? new Date(before).toISOString() : undefined,
+      after: after ? new Date(after).toISOString() : undefined,
+      category,
     },
+    { sort: "timestamp", order: "desc" },
   );
 
   return (
     <>
       <Typography variant={"h4"}>Audit Log</Typography>
-      <form>
-        {/* These text fields must not rerender every time we refetch */}
+      <div className="flex flex-wrap gap-4 mb-4">
         <TextField
-          type={"datetime-local"}
-          onChange={(e) => setBefore(e.target.value)}
+          type="datetime-local"
+          value={before}
+          onChange={(event) => setBefore(event.target.value)}
           label="Before"
           slotProps={{ inputLabel: { shrink: true } }}
-        ></TextField>
+        />
         <TextField
-          type={"datetime-local"}
-          onChange={(e) => setAfter(e.target.value)}
+          type="datetime-local"
+          value={after}
+          onChange={(event) => setAfter(event.target.value)}
           label="After"
           slotProps={{ inputLabel: { shrink: true } }}
-        ></TextField>
-      </form>
-      {data ? <AuditLogTable data={data} /> : <Skeleton />}
+        />
+        <FormControl sx={{ minWidth: 200 }}>
+          <InputLabel id="audit-category-label">Category</InputLabel>
+          <Select
+            labelId="audit-category-label"
+            id="audit-category"
+            label="Category"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+          >
+            <MenuItem value="">All permitted categories</MenuItem>
+            {CATEGORIES.map((value) => (
+              <MenuItem key={value} value={value}>
+                {value}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      </div>
+      <DataTable
+        query={query}
+        rowKey={(log) => log.id}
+        emptyMessage="No matching audit logs."
+        columns={[
+          {
+            key: "category",
+            label: "Category",
+            sortable: true,
+            render: (log) => log.category,
+          },
+          {
+            key: "timestamp",
+            label: "Time",
+            sortable: true,
+            render: (log) => new Date(log.timestamp).toLocaleString(),
+          },
+          { key: "log", label: "Log", render: (log) => log.log },
+        ]}
+      />
     </>
-  );
-}
-
-function AuditLogTable({ data }: { data: AuditLog[] }) {
-  return (
-    <Table>
-      <TableHead>
-        <TableRow>
-          <TableCell>Category</TableCell>
-          <TableCell>Time</TableCell>
-          <TableCell>Log</TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {data.map((log) => {
-          const time = new Date(log.timestamp);
-          return (
-            <TableRow key={log.timestamp}>
-              <TableCell>{log.category}</TableCell>
-              <TableCell>{time.toLocaleString()}</TableCell>
-              <TableCell>{log.log}</TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
   );
 }

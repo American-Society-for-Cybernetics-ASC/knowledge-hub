@@ -1,52 +1,66 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import useSWR, { useSWRConfig } from "swr";
 import {
-  getNotifications,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
+  TablePagination,
+} from "@mui/material";
+import {
   markAsRead,
-  Notification,
+  type Notification,
 } from "@/lib/api/notifications";
 import { getCurrentUser } from "@/lib/api/me";
+import { usePagedQuery } from "@/hooks/usePagedQuery";
 import InlineError from "@/components/layout/InlineError";
 import { getErrorMessage } from "@/lib/errors";
 import { useAddError } from "@/components/layout/ErrorContext";
 
 export default function NotificationsPage() {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const { mutate } = useSWRConfig();
+  const {
+    data: currentUser,
+    error: userError,
+    isLoading: userLoading,
+    mutate: refreshUser,
+  } = useSWR("/auth/me", getCurrentUser);
+  // Fetch notifications only if the user is logged in
+  const query = usePagedQuery<Notification>(
+    currentUser ? "/notifications/" : null,
+    { user_id: currentUser?.user_id, unread_only: unreadOnly },
+    { sort: "created_at", order: "desc" },
+  );
+  const loading = userLoading || query.isLoading;
+  const loadError = userError || query.error;
   const addError = useAddError();
   const [selectedNotification, setSelectedNotification] =
     useState<Notification | null>(null);
 
-  useEffect(() => {
-    fetchNotifications();
-  }, []);
-
-  async function fetchNotifications() {
-    setLoading(true);
-    setLoadError("");
-    try {
-      const CurrentUser = await getCurrentUser();
-      const data = await getNotifications(CurrentUser.user_id);
-      setNotifications(data);
-    } catch (err: unknown) {
-      setLoadError(getErrorMessage(err, "Failed to load notifications."));
-    } finally {
-      setLoading(false);
+  function fetchNotifications() {
+    if (userError) {
+      void refreshUser();
+    } else {
+      query.refresh();
     }
   }
 
   async function handleMarkAsRead(notification: Notification) {
     try {
       await markAsRead(notification.notification_id);
-      setNotifications((prev) =>
-        prev.map((n) =>
-          n.notification_id === notification.notification_id
-            ? { ...n, read: true }
-            : n,
-        ),
+      
+      if (unreadOnly && query.rows.length === 1 && query.page > 0) {
+        query.setPage(query.page - 1);
+      }
+      
+      void mutate(
+        (key) => typeof key === "string" && key.startsWith("/notifications/?"),
+        undefined,
+        { revalidate: true },
       );
       setSelectedNotification({ ...notification, read: true });
     } catch {
@@ -54,7 +68,7 @@ export default function NotificationsPage() {
     }
   }
 
-  const filtered = notifications.filter(
+  const filtered = query.rows.filter(
     (n) =>
       n.subject.toLowerCase().includes(search.toLowerCase()) ||
       n.message.toLowerCase().includes(search.toLowerCase()),
@@ -119,10 +133,47 @@ export default function NotificationsPage() {
           className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
 
+        <p className="text-xs text-gray-500 mb-4">
+          Search applies to the current page.
+        </p>
+        <div className="flex gap-4 mb-4">
+          <FormControl size="small" sx={{ minWidth: 180 }}>
+            <InputLabel id="notification-status-label">Read status</InputLabel>
+            <Select
+              labelId="notification-status-label"
+              id="notification-status"
+              label="Read status"
+              value={unreadOnly ? "unread" : "all"}
+              onChange={(event) => setUnreadOnly(event.target.value === "unread")}
+            >
+              <MenuItem value="all">All notifications</MenuItem>
+              <MenuItem value="unread">Unread only</MenuItem>
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 160 }}>
+            <InputLabel id="notification-order-label">Date order</InputLabel>
+            <Select
+              labelId="notification-order-label"
+              id="notification-order"
+              label="Date order"
+              value={query.order}
+              onChange={(event) => {
+                if (event.target.value !== query.order) query.toggleSort("created_at");
+              }}
+            >
+              <MenuItem value="desc">Newest first</MenuItem>
+              <MenuItem value="asc">Oldest first</MenuItem>
+            </Select>
+          </FormControl>
+        </div>
+
         {loading ? (
           <p className="text-gray-500 text-sm">Loading...</p>
         ) : loadError ? (
-          <InlineError message={loadError} onRetry={fetchNotifications} />
+          <InlineError
+            message={getErrorMessage(loadError, "Failed to load notifications.")}
+            onRetry={fetchNotifications}
+          />
         ) : filtered.length === 0 ? (
           <p className="text-gray-500 text-sm">No notifications found.</p>
         ) : (
@@ -157,6 +208,19 @@ export default function NotificationsPage() {
               </div>
             ))}
           </div>
+        )}
+        {!loading && !loadError && (
+          <TablePagination
+            component="div"
+            count={query.total}
+            page={query.page}
+            rowsPerPage={query.rowsPerPage}
+            rowsPerPageOptions={[10, 25, 50, 100]}
+            onPageChange={(_, page) => query.setPage(page)}
+            onRowsPerPageChange={(event) =>
+              query.setRowsPerPage(Number(event.target.value))
+            }
+          />
         )}
       </div>
     </div>

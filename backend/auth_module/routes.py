@@ -4,6 +4,7 @@ import database
 from database import model
 
 from utils import BaseModel
+from utils.pagination import Page, PageParams, paginate
 from . import AuthModule, user_id, permissions, authorized
 from auth_module.model import Permissions, PermissionTier
 from database.types import PermissionCategory
@@ -320,12 +321,26 @@ def disable_totp(
 
 @auth_router.get("/users")
 def list_users(
+    params: Annotated[PageParams, Depends()],
+    tier: PermissionTier | None = None,
     _=Depends(authorized(["auth"], PermissionTier.manager)),
-) -> list[dict]:
-    """List all users with their permission tiers. Requires manager or above."""
+) -> Page[dict]:
+    """Page users and their permission tiers. Requires manager or above."""
     with database.get_session() as session:
-        users = session.query(model.AuthUser).all()
-        return [
+        stmt = select(model.AuthUser)
+        # Filter by tier if provided
+        if tier is not None:
+            stmt = stmt.where(model.AuthUser.permissions["tier"].as_string() == tier.value)
+
+        # Order by name for consistent pagination
+        users, total = paginate(
+            session,
+            stmt,
+            params,
+            {"name": model.AuthUser.name, "email": model.AuthUser.email},
+            "name",
+        )
+        return Page(items=[
             {
                 "user_id": u.user_id,
                 "email": u.email,
@@ -343,7 +358,7 @@ def list_users(
                 else {},
             }
             for u in users
-        ]
+        ], total=total)
 
 
 @auth_router.post("/users/{target_user_id}/permissions")

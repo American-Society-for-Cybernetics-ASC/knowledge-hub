@@ -2,9 +2,11 @@ import os
 from uuid import UUID
 
 import stripe
+from sqlalchemy import select
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
+from utils.pagination import Page, PageParams, paginate
 from .handle_provider import handle_create_transaction
 from .handle_product import handle_successful_payment
 import database
@@ -154,10 +156,33 @@ class PaymentsModule:
             except NoResultFound:
                 raise PaymentNotFoundError(f"No payment with id {payment_id}")
 
-    def list_payments(self) -> list[Payment]:
+    def list_payments(
+        self, params: PageParams, status: PaymentStatus | None = None
+    ) -> Page[Payment]:
+        """Return a sorted page of payments."""
         with database.get_session() as session:
-            query = session.query(model.Payment)
-            return [Payment.from_db_model(model) for model in query]
+            stmt = select(model.Payment)
+            # Filter by status if provided
+            if status is not None:
+                stmt = stmt.where(model.Payment.status == status)
+
+            # Paginate the results using the provided parameters and sorting options
+            rows, total = paginate(
+                session,
+                stmt,
+                params,
+                {
+                    "timestamp": model.Payment.timestamp,
+                    "amount": model.Payment.amount,
+                    "status": model.Payment.status,
+                },
+                "timestamp",
+            )
+
+            return Page(
+                items=[Payment.from_db_model(row) for row in rows],
+                total=total,
+            )
 
     def get_currency(self, user_id: int) -> Currency:
         with database.get_session() as session:

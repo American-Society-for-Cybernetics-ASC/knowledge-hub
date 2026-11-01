@@ -5,6 +5,7 @@ from utils import BaseModel
 
 
 class AuditLog(BaseModel):
+    id: int
     category: PermissionCategory
     log: str
     timestamp: datetime

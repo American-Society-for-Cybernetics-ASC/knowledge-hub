@@ -169,12 +169,17 @@ def create_membership(
     member_type = session.get(MemberType, membership_type_id)
 
     with session.begin_nested():
-        member = Member(
-            user_id=user_id,
-            due_date=datetime.now(timezone.utc) + duration,
-            member_type=member_type,
-        )
-        session.add(member)
+        # Reuse an inactive row to preserve its profile and other relationships
+        member = get_member(session, user_id)
+        if member is None:
+            member = Member(user_id=user_id)
+            session.add(member)
+
+        member.active = True
+        member.due_date = datetime.now(timezone.utc) + duration
+        member.member_type = member_type
+        member.cancelling = False
+        member.dues_email_step = DuesEmailStep.NONE
 
     return member
 
@@ -193,6 +198,13 @@ def renew_membership(session: Session, user_id: int, duration: timedelta) -> Mem
         member.dues_email_step = DuesEmailStep.NONE
 
     return member
+
+
+def deactivate_member(session: Session, user_id: int):
+    """Make a membership inactive; raises NotACurrentMemberError if not active."""
+    member = get_active_member(session, user_id)
+    with session.begin_nested():
+        member.active = False
 
 
 def cancel_membership(session: Session, user_id: int):
@@ -256,6 +268,21 @@ def update_member_type(
 def _now() -> datetime:
     """Indirection for use in mocking"""
     return datetime.now(timezone.utc)
+
+
+def deactivate_overdue_memberships(session: Session):
+    """Deactivate overdue memberships after the grace period."""
+    config = get_module_config(session, MembershipsConfig)
+    if not config.auto_deactivate:
+        return
+
+    cutoff = _now() - timedelta(days=config.auto_deactivate_after_days)
+    # Retain membership records and allow access until the grace period has passed
+    session.execute(
+        sqlalchemy.update(Member)
+        .where(Member.active, Member.due_date < cutoff)
+        .values(active=False)
+    )
 
 
 def send_membership_dues_reminders(session: Session):
