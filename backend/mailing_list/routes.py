@@ -9,9 +9,7 @@ from mailing_list.providers.google_workspace_provider import (
     GoogleWorkspaceConfigurationError,
 )
 from auth_module import authorized, user_id, PermissionTier
-from utils.pagination import Page, PageParams
 from audit_log.module import AuditLogModule
-
 
 
 mailing_list_router = APIRouter(prefix="/mailing-lists", tags=["mailing-lists"])
@@ -38,7 +36,8 @@ def register_mailing_list(
 
     try:
         AuditLogModule().post_audit(
-            PermissionCategory.MAILING_LISTS, f"Registered mailing list for {mailing_list_email}"
+            PermissionCategory.MAILING_LISTS,
+            f"Registered mailing list for {mailing_list_email}",
         )
         return module.register_mailing_list(mailing_list_email)
     except MailingListNotFoundError as e:
@@ -47,7 +46,7 @@ def register_mailing_list(
             detail=str(e),
         ) from e
 
-    except(GoogleWorkspaceConfigurationError, GoogleAuthError) as e:
+    except (GoogleWorkspaceConfigurationError, GoogleAuthError) as e:
         raise HTTPException(
             status_code=503,
             detail="Unable to access Google Workspace",
@@ -67,7 +66,7 @@ def join_mailing_list(
             status_code=401,
             detail="not authenticated",
         )
-    
+
     try:
         module.join_mailing_list(mailing_list_id, member_id)
     except (MemberNotFoundError, MailingListNotFoundError) as e:
@@ -86,11 +85,10 @@ def join_mailing_list(
 def get_mailing_list_members(
     mailing_list_id: int,
     module: Annotated[MailingListModule, Depends(get_mailing_list_module)],
-    _=Depends(authorized([PermissionCategory.MAILING_LISTS], PermissionTier.manager))
+    _=Depends(authorized([PermissionCategory.MAILING_LISTS], PermissionTier.manager)),
 ) -> list[MailingListMember]:
     """get all members from a mailing list"""
     return module.get_mailing_list_members(mailing_list_id)
-
 
 
 @mailing_list_router.post("/{mailing_list_id}/members/add")
@@ -116,7 +114,8 @@ def add_member(
         ) from e
 
     AuditLogModule().post_audit(
-        PermissionCategory.MAILING_LISTS, f"{email} added to mailing list with id {mailing_list_id}"
+        PermissionCategory.MAILING_LISTS,
+        f"{email} added to mailing list with id {mailing_list_id}",
     )
 
 
@@ -133,7 +132,7 @@ def leave_mailing_list(
             status_code=401,
             detail="not authenticated",
         )
-    
+
     try:
         module.leave_mailing_list(mailing_list_id, member_id)
     except (MemberNotFoundError, MailingListNotFoundError) as e:
@@ -171,5 +170,6 @@ def kick_member(
         ) from e
 
     AuditLogModule().post_audit(
-        PermissionCategory.MAILING_LISTS, f"{email} removed from mailing list with id {mailing_list_id}"
+        PermissionCategory.MAILING_LISTS,
+        f"{email} removed from mailing list with id {mailing_list_id}",
     )

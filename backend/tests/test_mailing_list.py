@@ -8,6 +8,7 @@ from database import model
 from mailing_list.module import MailingListModule
 from mailing_list.model import MailingList
 
+
 @pytest.fixture
 def mailing_list_module() -> MailingListModule:
     """use mocked google workspace service"""
@@ -70,10 +71,10 @@ def create_mailing_list_member(
 
 def test_register_mailing_list(mock_get_session, mailing_list_module):
     mailing_list_module.workspace.get_by_email.return_value = MailingList(
-            name="Test Group",
-            description="Test mailing list",
-            email="test@gmail.com",
-        )
+        name="Test Group",
+        description="Test mailing list",
+        email="test@gmail.com",
+    )
     mailing_list = mailing_list_module.register_mailing_list("test@gmail.com")
     assert mailing_list.name == "Test Group"
     assert mailing_list.email == "test@gmail.com"
@@ -99,7 +100,9 @@ def test_join_mailing_list(mock_get_session, mailing_list_module):
 
     mailing_list_module.workspace.add_user.assert_called_once()
 
-    user_email, google_mailing_list = (mailing_list_module.workspace.add_user.call_args.args)
+    user_email, google_mailing_list = (
+        mailing_list_module.workspace.add_user.call_args.args
+    )
 
     assert user_email == "member@gmail.com"
     assert google_mailing_list.email == "test@gmail.com"
@@ -107,11 +110,11 @@ def test_join_mailing_list(mock_get_session, mailing_list_module):
     mailing_list_module.workspace.get_members.return_value = ["member@gmail.com"]
 
     members = mailing_list_module.get_mailing_list_members(mailing_list_id)
-    
+
     assert len(members) == 1
     assert members[0].member_id == member_id
     assert members[0].email == "member@gmail.com"
-    
+
 
 def test_leave_mailing_list(mock_get_session, mailing_list_module):
     mailing_list_id = create_mailing_list(mock_get_session)
@@ -134,8 +137,10 @@ def test_leave_mailing_list(mock_get_session, mailing_list_module):
 
     mailing_list_module.workspace.remove_user.assert_called_once()
 
-    user_email, google_mailing_list = (mailing_list_module.workspace.remove_user.call_args.args)
-    
+    user_email, google_mailing_list = (
+        mailing_list_module.workspace.remove_user.call_args.args
+    )
+
     assert user_email == "member@gmail.com"
     assert google_mailing_list.email == "test@gmail.com"
 
@@ -221,8 +226,3 @@ def test_add_email(mock_get_session, mailing_list_module):
 
     assert user_email == "external@gmail.com"
     assert google_mailing_list.email == "test@gmail.com"
-
-
-
-
-

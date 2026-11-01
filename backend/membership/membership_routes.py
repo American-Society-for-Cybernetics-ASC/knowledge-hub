@@ -10,6 +10,7 @@ from sqlalchemy.orm import contains_eager
 
 from auth_module import authorized, user_id
 from auth_module.model import PermissionTier
+from audit_log.module import AuditLogModule
 import database
 from membership import membership_module
 from database.module_configs import MembershipsConfig
@@ -173,7 +174,8 @@ def create_member_type(
         )
 
     AuditLogModule().post_audit(
-        PermissionCategory.MEMBERSHIP, f"Member type created named {body.name}, priced at {body.price}"
+        PermissionCategory.MEMBERSHIP,
+        f"Member type created named {body.name}, priced at {body.price}",
     )
 
 
@@ -197,7 +199,8 @@ def patch_membership_type(
             )
 
         AuditLogModule().post_audit(
-            PermissionCategory.MEMBERSHIP, f"Member type updated for id {member_type_id} named {patch.name}, priced at {patch.price}"
+            PermissionCategory.MEMBERSHIP,
+            f"Member type updated for id {member_type_id} named {patch.name}, priced at {patch.price}",
         )
     except MembershipTypeNotFoundError:
         raise HTTPException(404, "Member type not found")

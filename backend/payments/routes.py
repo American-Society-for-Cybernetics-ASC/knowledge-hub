@@ -9,7 +9,12 @@ from auth_module import authorized, user_id
 from auth_module.model import PermissionTier
 from database.model import PaymentOption
 from database.payment_providers import MockPaymentProvider, StripePaymentProvider
-from database.types import Currency, PaymentProviderType, PermissionCategory, PaymentStatus
+from database.types import (
+    Currency,
+    PaymentProviderType,
+    PermissionCategory,
+    PaymentStatus,
+)
 from database.products import DonationProduct
 import database
 from utils import BaseModel
@@ -201,7 +206,7 @@ def post_provider(
     AuditLogModule().post_audit(
         PermissionCategory.PAYMENT, f"Payment provider created named {provider.name}"
     )
-    
+
     return AdminReadPaymentOption.from_db_model(record)
 
 
@@ -337,7 +342,8 @@ def confirm_transaction(
         payments.confirm_transaction(transaction_id)
 
         AuditLogModule().post_audit(
-            PermissionCategory.PAYMENT, f"Transaction confirmed with id {transaction_id}"
+            PermissionCategory.PAYMENT,
+            f"Transaction confirmed with id {transaction_id}",
         )
     except PaymentAlreadyComplete:
         return  # Treat an already completed payment as a success

@@ -152,7 +152,7 @@ def test_cron_deactivates_members_using_default_config(
     with mock_get_session() as session:
         assert session.get(model.Member, TEST_USER_ID).active is False
         assert session.get(model.CronJob, CronJobType.DEACTIVATE_OVERDUE) is not None
-        
+
     assert test_server.get("/members/me").status_code == 403
 
 

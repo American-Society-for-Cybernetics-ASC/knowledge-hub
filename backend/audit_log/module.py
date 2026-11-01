@@ -21,7 +21,7 @@ class AuditLogModule:
         before: datetime | None = None,
         after: datetime | None = None,
         search: str | None = None,
-    ) -> list[AuditLog]:
+    ) -> Page[AuditLog]:
         with database.get_session() as session:
             query = select(model.AuditLog).where(
                 model.AuditLog.permission_category.in_(categories)
@@ -34,7 +34,9 @@ class AuditLogModule:
                 query = query.where(model.AuditLog.timestamp > after)
 
             if search:
-                query = query.where(model.AuditLog.log.icontains(search, autoescape=True))
+                query = query.where(
+                    model.AuditLog.log.icontains(search, autoescape=True)
+                )
 
             # Count only permitted logs matching the date and category filters
             rows, total = paginate(
@@ -47,7 +49,6 @@ class AuditLogModule:
                 },
                 "timestamp",
             )
-            
 
             return Page(
                 items=[

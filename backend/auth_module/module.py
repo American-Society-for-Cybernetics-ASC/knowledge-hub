@@ -27,7 +27,7 @@ ph = PasswordHasher()
 # OWASP - aligned password policy
 _PASSWORD_MIN_LEN = 8
 _PASSWORD_RE = re.compile(
-    r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};\'\":\\|,.<>\/?`~]).{8,}$'
+    r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};\'\":\\|,.<>\/?`~]).{8,}$"
 )
 
 
@@ -56,33 +56,33 @@ class AuthModule:
     def _validate_password(self, password: str) -> None:
         """
         Enforces OWASP password policy
- 
+
         Requirements:
         - Minimum 8 characters
         - At least one uppercase letter
         - At least one lowercase letter
         - At least one digit
         - At least one special character
- 
+
         Raises ValueError with a descriptive message on failure.
         """
         if len(password) < _PASSWORD_MIN_LEN:
             raise ValueError(
                 f"Password must be at least {_PASSWORD_MIN_LEN} characters long."
             )
-        if not re.search(r'[A-Z]', password):
+        if not re.search(r"[A-Z]", password):
             raise ValueError("Password must contain at least one uppercase letter.")
-        if not re.search(r'[a-z]', password):
+        if not re.search(r"[a-z]", password):
             raise ValueError("Password must contain at least one lowercase letter.")
-        if not re.search(r'\d', password):
+        if not re.search(r"\d", password):
             raise ValueError("Password must contain at least one number.")
-        if not re.search(r'[!@#$%^&*()_+\-=\[\]{};\'\":\\|,.<>\/?`~]', password):
+        if not re.search(r"[!@#$%^&*()_+\-=\[\]{};\'\":\\|,.<>\/?`~]", password):
             raise ValueError("Password must contain at least one special character.")
 
     def _make_jwt(self, user: model.AuthUser, remember_me: bool = False) -> str:
         """
         Issues a signed RS256 JWT for the given user.
- 
+
         If remember_me is True, the token is valid for up to 30 days. Otherwise the standard jwt_expiry_minutes setting is used.
         """
         if remember_me:
@@ -91,7 +91,7 @@ class AuthModule:
             expiry = datetime.now(timezone.utc) + timedelta(
                 minutes=SETTINGS.jwt_expiry_minutes
             )
- 
+
         payload = {
             "sub": str(user.user_id),
             "email": user.email,
@@ -217,7 +217,8 @@ class AuthModule:
             session.commit()
 
             AuditLogModule().post_audit(
-                PermissionCategory.AUTH, f"Two-factor authentication was enabled for {email}"
+                PermissionCategory.AUTH,
+                f"Two-factor authentication was enabled for {email}",
             )
 
             return True
@@ -273,7 +274,8 @@ class AuthModule:
                     )
 
                     AuditLogModule().post_audit(
-                        PermissionCategory.AUTH, f"Temporarily locked {user.email} due to {user.failed_attempt} failed logins"
+                        PermissionCategory.AUTH,
+                        f"Temporarily locked {user.email} due to {user.failed_attempt} failed logins",
                     )
 
                 # After 6 total failures - permanent lock
@@ -282,9 +284,9 @@ class AuthModule:
                     user.locked_until = None
 
                     AuditLogModule().post_audit(
-                        PermissionCategory.AUTH, f"Permanently locked {user.email} due to {user.failed_attempt} failed logins"
+                        PermissionCategory.AUTH,
+                        f"Permanently locked {user.email} due to {user.failed_attempt} failed logins",
                     )
-                    
 
                 session.commit()
                 raise ValueError("Invalid email or password")
@@ -297,11 +299,21 @@ class AuthModule:
             # JWT issual if user has not enabled TOTP
             if not user.totp_enabled:
                 token = self._make_jwt(user, remember_me)
-                return {"challenge_token": None, "token": token, "remember_me": remember_me}
+                return {
+                    "challenge_token": None,
+                    "token": token,
+                    "remember_me": remember_me,
+                }
             # Return challenge token
-            return {"challenge_token": f"challenge:{user.user_id}", "token": None, "remember_me": remember_me}
+            return {
+                "challenge_token": f"challenge:{user.user_id}",
+                "token": None,
+                "remember_me": remember_me,
+            }
 
-    def verify_otp(self, email: str, code: str, challenge_token: str, remember_me: bool = False) -> str:
+    def verify_otp(
+        self, email: str, code: str, challenge_token: str, remember_me: bool = False
+    ) -> str:
         """
         Second step of login - verifies TOTP code and issues JWT.
 
@@ -417,7 +429,8 @@ class AuthModule:
             session.commit()
 
         AuditLogModule().post_audit(
-            PermissionCategory.AUTH, f"Two-factor authentication was disabled for {user.email}"
+            PermissionCategory.AUTH,
+            f"Two-factor authentication was disabled for {user.email}",
         )
 
     def forgot_password(self, email: str) -> None:

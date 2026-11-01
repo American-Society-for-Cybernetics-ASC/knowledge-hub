@@ -399,10 +399,13 @@ class GoogleOauthGrant(Base):
     token: Mapped[str]
     scopes: Mapped[list[str]] = mapped_column(StringArray)
 
+
 class EmailVerificationToken(Base):
     __tablename__ = "email_verification_tokens"
     id = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
-    user_id = mapped_column(Integer, ForeignKey("auth_users.user_id", ondelete="CASCADE"), nullable=False)
+    user_id = mapped_column(
+        Integer, ForeignKey("auth_users.user_id", ondelete="CASCADE"), nullable=False
+    )
     token = mapped_column(String(64), unique=True, nullable=False)
     expires_at = mapped_column(TZDateTime, nullable=False)
     created_at = mapped_column(TZDateTime, server_default=func.now())

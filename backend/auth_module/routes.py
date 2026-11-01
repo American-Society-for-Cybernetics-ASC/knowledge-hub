@@ -67,7 +67,7 @@ class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
 
-    
+
 class VerifyEmailRequest(BaseModel):
     token: str
 
@@ -330,7 +330,9 @@ def list_users(
         stmt = select(model.AuthUser)
         # Filter by tier if provided
         if tier is not None:
-            stmt = stmt.where(model.AuthUser.permissions["tier"].as_string() == tier.value)
+            stmt = stmt.where(
+                model.AuthUser.permissions["tier"].as_string() == tier.value
+            )
 
         # Order by name for consistent pagination
         users, total = paginate(
@@ -340,25 +342,28 @@ def list_users(
             {"name": model.AuthUser.name, "email": model.AuthUser.email},
             "name",
         )
-        return Page(items=[
-            {
-                "user_id": u.user_id,
-                "email": u.email,
-                "name": u.name,
-                "tier": Permissions.model_validate(u.permissions).tier.value  # type: ignore
-                if u.permissions and Permissions.model_validate(u.permissions).tier
-                else None,
-                "children": {
-                    k: {"tier": v.tier.value if v.tier else None}
-                    for k, v in Permissions.model_validate(
-                        u.permissions
-                    ).children.items()
+        return Page(
+            items=[
+                {
+                    "user_id": u.user_id,
+                    "email": u.email,
+                    "name": u.name,
+                    "tier": Permissions.model_validate(u.permissions).tier.value  # type: ignore
+                    if u.permissions and Permissions.model_validate(u.permissions).tier
+                    else None,
+                    "children": {
+                        k: {"tier": v.tier.value if v.tier else None}
+                        for k, v in Permissions.model_validate(
+                            u.permissions
+                        ).children.items()
+                    }
+                    if u.permissions
+                    else {},
                 }
-                if u.permissions
-                else {},
-            }
-            for u in users
-        ], total=total)
+                for u in users
+            ],
+            total=total,
+        )
 
 
 @auth_router.post("/users/{target_user_id}/permissions")
@@ -548,9 +553,7 @@ def check_email_verified(email: str) -> EmailVerifiedResponse:
     """Check if the user's email has been verified."""
     with database.get_session() as session:
         user = (
-            session.query(model.AuthUser)
-            .filter(model.AuthUser.email == email)
-            .first()
+            session.query(model.AuthUser).filter(model.AuthUser.email == email).first()
         )
         if not user:
             raise HTTPException(status_code=404, detail="User not found")

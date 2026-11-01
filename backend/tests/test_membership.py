@@ -6,7 +6,7 @@ import pytest
 
 from database.module_configs import MembershipsConfig
 from utils.module_config import get_module_config
-from database.types import ApplicationStatus, DuesEmailStep, PermissionCategory
+from database.types import ApplicationStatus, PermissionCategory
 from .conftest import TEST_USER_ID
 from database import model as dbmodel
 from auth_module import Permissions, PermissionTier
@@ -216,25 +216,34 @@ def membership_history(mock_get_session):
     student_id = UUID("bbbbbbbb-0000-0000-0000-000000000002")
     # Add 5 members to the database
     with mock_get_session() as session:
-        session.add_all([
-            dbmodel.MemberType(id=standard_id, name="Standard", price=1000),
-            dbmodel.MemberType(id=student_id, name="Student", price=500),
-        ])
-        for index, (name, email, day, type_id, active, cancelling) in enumerate([
-            ("alex", "sonion@example.com", 3, standard_id, True, False),
-            ("alex", "bravo@example.com", 1, standard_id, False, False),
-            (None, "charlie@example.com", 2, student_id, True, True),
-            ("", "alpha@example.com", 2, student_id, False, False),
-            ("dana", "delta@example.com", 4, None, True, False),
-        ], start=1):
+        session.add_all(
+            [
+                dbmodel.MemberType(id=standard_id, name="Standard", price=1000),
+                dbmodel.MemberType(id=student_id, name="Student", price=500),
+            ]
+        )
+        for index, (name, email, day, type_id, active, cancelling) in enumerate(
+            [
+                ("alex", "sonion@example.com", 3, standard_id, True, False),
+                ("alex", "bravo@example.com", 1, standard_id, False, False),
+                (None, "charlie@example.com", 2, student_id, True, True),
+                ("", "alpha@example.com", 2, student_id, False, False),
+                ("dana", "delta@example.com", 4, None, True, False),
+            ],
+            start=1,
+        ):
             session.add(dbmodel.AuthUser(user_id=index, name=name, email=email))
-            session.add(dbmodel.Member(
-                user_id=index,
-                due_date=datetime.datetime(2026, 1, day, tzinfo=datetime.timezone.utc),
-                member_type_id=type_id,
-                active=active,
-                cancelling=cancelling,
-            ))
+            session.add(
+                dbmodel.Member(
+                    user_id=index,
+                    due_date=datetime.datetime(
+                        2026, 1, day, tzinfo=datetime.timezone.utc
+                    ),
+                    member_type_id=type_id,
+                    active=active,
+                    cancelling=cancelling,
+                )
+            )
         session.commit()
     return standard_id, student_id
 
@@ -244,25 +253,36 @@ def test_membership_pages_by_name(test_server, membership_history):
     assert response.status_code == 200
     assert response.json()["total"] == 5
     assert [m["email"] for m in response.json()["items"]] == [
-        "sonion@example.com", "bravo@example.com",
+        "sonion@example.com",
+        "bravo@example.com",
     ]
 
-    response = test_server.get("/membership/admin/members", params={"page": 1, "page_size": 2})
+    response = test_server.get(
+        "/membership/admin/members", params={"page": 1, "page_size": 2}
+    )
     assert response.status_code == 200
     assert response.json()["total"] == 5
     assert [m["email"] for m in response.json()["items"]] == [
-        "alpha@example.com", "charlie@example.com",
+        "alpha@example.com",
+        "charlie@example.com",
     ]
 
 
-@pytest.mark.parametrize("sort, ascending_emails", [
-    ("name", ["sonion", "bravo", "alpha", "charlie", "delta"]),
-    ("email", ["alpha", "bravo", "charlie", "delta", "sonion"]),
-    ("due_date", ["bravo", "charlie", "alpha", "sonion", "delta"]),
-])
+@pytest.mark.parametrize(
+    "sort, ascending_emails",
+    [
+        ("name", ["sonion", "bravo", "alpha", "charlie", "delta"]),
+        ("email", ["alpha", "bravo", "charlie", "delta", "sonion"]),
+        ("due_date", ["bravo", "charlie", "alpha", "sonion", "delta"]),
+    ],
+)
 @pytest.mark.parametrize("order", ["asc", "desc"])
-def test_membership_list_sort(test_server, membership_history, sort, ascending_emails, order):
-    response = test_server.get("/membership/admin/members", params={"sort": sort, "order": order})
+def test_membership_list_sort(
+    test_server, membership_history, sort, ascending_emails, order
+):
+    response = test_server.get(
+        "/membership/admin/members", params={"sort": sort, "order": order}
+    )
     assert response.status_code == 200
     expected = ascending_emails if order == "asc" else list(reversed(ascending_emails))
     assert [m["email"] for m in response.json()["items"]] == [
@@ -272,18 +292,25 @@ def test_membership_list_sort(test_server, membership_history, sort, ascending_e
 
 def test_membership_type_filter_counts_all_matches(test_server, membership_history):
     standard_id, _ = membership_history
-    response = test_server.get("/membership/admin/members", params={
-        "member_type": str(standard_id), "page_size": 1,
-    })
+    response = test_server.get(
+        "/membership/admin/members",
+        params={
+            "member_type": str(standard_id),
+            "page_size": 1,
+        },
+    )
     assert response.status_code == 200
     assert response.json()["total"] == 2
     assert [m["email"] for m in response.json()["items"]] == ["sonion@example.com"]
 
 
-@pytest.mark.parametrize("active, expected", [
-    (True, ["sonion", "charlie", "delta"]),
-    (False, ["bravo", "alpha"]),
-])
+@pytest.mark.parametrize(
+    "active, expected",
+    [
+        (True, ["sonion", "charlie", "delta"]),
+        (False, ["bravo", "alpha"]),
+    ],
+)
 def test_membership_active_filter(test_server, membership_history, active, expected):
     response = test_server.get("/membership/admin/members", params={"active": active})
     assert response.status_code == 200
@@ -295,9 +322,13 @@ def test_membership_active_filter(test_server, membership_history, active, expec
 
 def test_membership_combined_filters(test_server, membership_history):
     _, student_id = membership_history
-    response = test_server.get("/membership/admin/members", params={
-        "member_type": str(student_id), "active": False,
-    })
+    response = test_server.get(
+        "/membership/admin/members",
+        params={
+            "member_type": str(student_id),
+            "active": False,
+        },
+    )
     assert response.status_code == 200
     assert response.json()["total"] == 1
     assert response.json()["items"][0]["email"] == "alpha@example.com"
@@ -319,12 +350,21 @@ def test_membership_unknown_sort(test_server):
     assert response.status_code == 400
 
 
-@pytest.mark.parametrize("params", [
-    {"page": -1}, {"page_size": 0}, {"page_size": 101}, {"order": "invalid"},
-    {"member_type": "invalid"}, {"active": "invalid"},
-])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"page": -1},
+        {"page_size": 0},
+        {"page_size": 101},
+        {"order": "invalid"},
+        {"member_type": "invalid"},
+        {"active": "invalid"},
+    ],
+)
 def test_membership_list_invalid_params(test_server, params):
-    assert test_server.get("/membership/admin/members", params=params).status_code == 422
+    assert (
+        test_server.get("/membership/admin/members", params=params).status_code == 422
+    )
 
 
 def test_membership_empty_page_keeps_total(test_server, membership_history):
@@ -334,7 +374,9 @@ def test_membership_empty_page_keeps_total(test_server, membership_history):
 
 
 def test_membership_empty_type_filter(test_server, membership_history):
-    response = test_server.get("/membership/admin/members", params={"member_type": str(UUID(int=99))})
+    response = test_server.get(
+        "/membership/admin/members", params={"member_type": str(UUID(int=99))}
+    )
     assert response.status_code == 200
     assert response.json() == {"items": [], "total": 0}
 
@@ -444,9 +486,7 @@ def test_membership_overdue_filter(
     ]
 
 
-def test_overdue_filter_combines_existing_filters(
-    test_server, membership_due_dates
-):
+def test_overdue_filter_combines_existing_filters(test_server, membership_due_dates):
     standard_id, student_id = membership_due_dates
     for params, expected in [
         ({"overdue": True, "member_type": str(standard_id)}, ["sonion"]),

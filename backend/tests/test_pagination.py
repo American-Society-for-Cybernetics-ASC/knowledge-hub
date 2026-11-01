@@ -25,12 +25,14 @@ def session():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
-        session.add_all([
-            Item(id=1, name="Beta", category="a"),
-            Item(id=2, name="Alpha", category="b"),
-            Item(id=3, name="Alpha", category="a"),
-            Item(id=4, name="Gamma", category="b"),
-        ])
+        session.add_all(
+            [
+                Item(id=1, name="Beta", category="a"),
+                Item(id=2, name="Alpha", category="b"),
+                Item(id=3, name="Alpha", category="a"),
+                Item(id=4, name="Gamma", category="b"),
+            ]
+        )
         session.commit()
         yield session
     engine.dispose()
@@ -52,12 +54,15 @@ def test_defaults():
     }
 
 
-@pytest.mark.parametrize("values", [
-    {"page": -1},
-    {"page_size": 0},
-    {"page_size": 101},
-    {"order": "invalid"},
-])
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"page": -1},
+        {"page_size": 0},
+        {"page_size": 101},
+        {"order": "invalid"},
+    ],
+)
 def test_invalid_params(values):
     with pytest.raises(ValidationError):
         PageParams.model_validate(values)
@@ -84,10 +89,13 @@ def test_next_page(session):
     assert total == 4
 
 
-@pytest.mark.parametrize("order, expected", [
-    ("asc", [2, 3, 1, 4]),
-    ("desc", [4, 1, 3, 2]),
-])
+@pytest.mark.parametrize(
+    "order, expected",
+    [
+        ("asc", [2, 3, 1, 4]),
+        ("desc", [4, 1, 3, 2]),
+    ],
+)
 def test_sort_and_primary_key_tiebreaker(session, order, expected):
     ids = []
     for page in range(4):
@@ -133,9 +141,7 @@ def test_unknown_sort_returns_400(session, sort):
 
 
 def test_page_past_end_keeps_total(session):
-    rows, total = paginate(
-        session, select(Item), PageParams(page=10), SORTABLE, "name"
-    )
+    rows, total = paginate(session, select(Item), PageParams(page=10), SORTABLE, "name")
     assert rows == []
     assert total == 4
 

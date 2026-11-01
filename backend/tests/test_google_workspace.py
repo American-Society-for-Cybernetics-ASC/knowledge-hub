@@ -26,9 +26,7 @@ def test_get_mailing_lists_mocked():
 
     mock_google.groups.return_value.get.return_value.execute.return_value = {
         "name": "groups/123456",
-        "groupKey": {
-            "id": "group1@gmail.com"
-        },
+        "groupKey": {"id": "group1@gmail.com"},
         "displayName": "Test Group 1",
         "description": "testing 1",
     }
@@ -43,6 +41,7 @@ def test_get_mailing_lists_mocked():
 
     print("Successfully retrieved mailing list")
 
+
 def test_get_members_mocked():
     service = GoogleWorkspaceMailingListProvider.from_env()
     mock_google = MagicMock()
@@ -52,9 +51,7 @@ def test_get_members_mocked():
         email="testgroup@example.com",
     )
 
-    memberships = (
-        mock_google.groups.return_value.memberships.return_value
-    )
+    memberships = mock_google.groups.return_value.memberships.return_value
 
     memberships.list.return_value.execute.return_value = {
         "memberships": [
@@ -65,12 +62,13 @@ def test_get_members_mocked():
             {
                 "preferredMemberKey": {"id": "user2@gmail.com"},
                 "roles": [{"name": "MEMBER"}],
-            }
+            },
         ]
     }
 
-    with(patch.object(service, "_get_service", return_value=mock_google),
-         patch.object(service, "_get_group_name", return_value="groups/123456"),
+    with (
+        patch.object(service, "_get_service", return_value=mock_google),
+        patch.object(service, "_get_group_name", return_value="groups/123456"),
     ):
         emails = service.get_members(mailing_list)
 
@@ -95,7 +93,7 @@ def test_add_user_mocked():
     )
     user_email = "testuser@example.com"
 
-    with(
+    with (
         patch.object(service, "_get_service", return_value=mock_google),
         patch.object(service, "_get_group_name", return_value="groups/123456"),
     ):
@@ -107,11 +105,7 @@ def test_add_user_mocked():
             "preferredMemberKey": {
                 "id": "testuser@example.com",
             },
-            "roles": [
-                {
-                    "name": "MEMBER"
-                }
-            ],
+            "roles": [{"name": "MEMBER"}],
         },
     )
 
@@ -132,16 +126,13 @@ def test_remove_user_mocked():
     )
     user_email = "testuser@example.com"
 
-    memberships = (
-        mock_google.groups.return_value
-        .memberships.return_value
-    )
+    memberships = mock_google.groups.return_value.memberships.return_value
 
     memberships.lookup.return_value.execute.return_value = {
         "name": "groups/123456/memberships/789"
     }
 
-    with(
+    with (
         patch.object(service, "_get_service", return_value=mock_google),
         patch.object(service, "_get_group_name", return_value="groups/123456"),
     ):
@@ -153,7 +144,6 @@ def test_remove_user_mocked():
     )
 
     memberships.delete.assert_called_once_with(name="groups/123456/memberships/789")
-
 
     print("\nSuccessfully tested removing a user")
 
@@ -219,6 +209,7 @@ def test_google_service_builds():
 
     print("\nGoogle Cloud Identity API client created successfully")
 
+
 @pytest.mark.integration
 def test_get_mailing_list_live():
     provider = GoogleWorkspaceMailingListProvider.from_env()
@@ -229,6 +220,7 @@ def test_get_mailing_list_live():
     assert mailing_list.email is not None
 
     print(f"\nSuccessfully retrieved {mailing_list.name} and {mailing_list.email}")
+
 
 @pytest.mark.integration
 def test_get_member_live():

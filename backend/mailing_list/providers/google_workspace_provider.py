@@ -110,16 +110,9 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
 
             group_name = self._get_group_name(service, email)
 
-            group = (
-                service.groups()
-                .get(name=group_name)
-                .execute()
-            )
+            group = service.groups().get(name=group_name).execute()
 
-            group_email = (
-                group.get("groupKey", {}).get("id")
-                or email
-            )
+            group_email = group.get("groupKey", {}).get("id") or email
 
             return MailingList(
                 name=group.get("displayName") or group_email,
@@ -149,16 +142,17 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
 
             while True:
                 response = (
-                    service.groups().memberships().list(
+                    service.groups()
+                    .memberships()
+                    .list(
                         parent=group_name,
                         pageToken=page_token,
-                    ).execute()
+                    )
+                    .execute()
                 )
 
                 for membership in response.get("memberships", []):
-                    email = (
-                        membership.get("preferredMemberKey", {}).get("id")
-                    )
+                    email = membership.get("preferredMemberKey", {}).get("id")
 
                     if email:
                         emails.append(email)
@@ -174,7 +168,7 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
             raise GoogleWorkspaceConfigurationError(
                 f"failed to retrieve members of {mailing_list.email}: {e}"
             ) from e
-        
+
     def add_user(self, email: str, mailing_list: MailingList) -> None:
         """Add a user to a Google Workspace Group"""
         if mailing_list.email is None:
@@ -252,11 +246,5 @@ class GoogleWorkspaceMailingListProvider(MailingListProviderInterface):
             ) from e
 
     def _get_group_name(self, service, email: str) -> str:
-        response = (
-            service.groups()
-            .lookup(groupKey_id=email)
-            .execute()
-        )
+        response = service.groups().lookup(groupKey_id=email).execute()
         return response["name"]
-
-
