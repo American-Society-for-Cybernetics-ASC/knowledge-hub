@@ -1,13 +1,15 @@
 from contextlib import contextmanager
 from typing import Generator
 
-from sqlalchemy import create_engine
+from sqlalchemy import NullPool, create_engine
 from sqlalchemy.orm import Session
 from settings import SETTINGS
 
 if not SETTINGS.testing:
     engine = create_engine(
-        SETTINGS.database_url, connect_args={"options": "-c timezone=utc"}
+        SETTINGS.database_url,
+        connect_args={"options": "-c timezone=utc"},
+        poolclass=NullPool,
     )
 
 

@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     stripe_publishable_key: Optional[str] = None
     stripe_webhook_secret: Optional[str] = None
 
-    cron_secret: str
+    cron_secret: str = ""
     """The Vercel Cron job secret"""
 
     # Auth Settings
@@ -41,11 +41,11 @@ class Settings(BaseSettings):
     """Fernet key for encrypting TOTP secrets"""
     jwt_issuer: str = "ckh.asc-cybernetics.org"
     """JWT issuer identifier"""
-    jwt_expiry_minutes: int = 10_080 # 1 week
+    jwt_expiry_minutes: int = 10_080  # 1 week
     """JWT token expiry in minutes"""
 
     database_url: str = ""
-    """Connection string for the production Supabase database"""
+    """Connection string for the database"""
 
     backend_domain: str = ""
     backend_root_path: str = ""

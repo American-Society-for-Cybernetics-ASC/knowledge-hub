@@ -8,6 +8,11 @@
       "root": "backend/",
       "entrypoint": "main:app",
       "rewrites": [{"source": "/api/:path*", "destination": "/:path*"}]
+    },
+    "database_migration": {
+      "root": "backend/",
+      "buildCommand": "uv run alembic upgrade head",
+      "framework": "python"
     }
   },
   "rewrites": [

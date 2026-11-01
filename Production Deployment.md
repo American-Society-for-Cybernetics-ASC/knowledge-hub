@@ -36,17 +36,25 @@ Add a **config** variable BACKEND_ROOT_PATH, with its value *also* set to `/api`
 - These being separate variables is necessary for local delpoyment to work.
 
 # Production Deploy
-Preview with 
+Login with
 ```bash
-vercel deploy --archive=tgz
+vercel login
 ```
 
-Deploy with
+Deploy with the .following. **BE CAREFUL** as this will run database migrations which may be hard to revert.
 ```bash
 vercel deploy --prod --archive=tgz
 ```
 
 # Troubleshooting
+## Preview Deployments
+Ideally, you could preview a deployment with:
+```bash
+vercel deploy --archive=tgz
+```
+
+This requires going through the entire setup process again, including a new supabase project to test out database migrations. A number of features, including google workspaces integrations, will cause issues on a preview deployment.
+
 ## Vercel Services are in beta
 This feature simplifies our deployment massively, and solves a domain issue very neatly. However, if the feature breaks, the same setup can be recreated with a [proxy project](https://vercel.com/kb/guide/how-can-i-serve-multiple-projects-under-a-single-domain#with-a-proxy-project).
 
