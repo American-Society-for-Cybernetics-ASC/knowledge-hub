@@ -1,5 +1,6 @@
 "use client";
 
+import DataTable from "@/components/ui/DataTable";
 import { useState, useEffect } from "react";
 import { backendFetch } from "@/lib/api/client";
 import InlineError from "@/components/layout/InlineError";
@@ -97,21 +98,31 @@ export default function EmailTemplatesPage() {
       {/* Template list */}
       <div className="w-64 shrink-0">
         <h2 className="text-sm font-semibold text-gray-700 mb-3">Templates</h2>
-        <div className="space-y-1">
-          {templates.map((template) => (
-            <button
-              key={template.name}
-              onClick={() => handleSelect(template)}
-              className={`w-full text-left px-3 py-2 rounded text-sm ${
-                selected?.name === template.name
-                  ? "bg-blue-50 text-blue-700 font-medium"
-                  : "text-gray-700 hover:bg-gray-100"
-              }`}
-            >
-              {TEMPLATE_LABELS[template.name] ?? template.name}
-            </button>
-          ))}
-        </div>
+        <DataTable
+          rows={templates}
+          rowKey={(template) => template.name}
+          columns={[
+            {
+              key: "name",
+              label: "Template",
+              sortable: true,
+              sortValue: (template) =>
+                TEMPLATE_LABELS[template.name] ?? template.name,
+              render: (template) => (
+                <button
+                  onClick={() => handleSelect(template)}
+                  className={`w-full text-left px-3 py-2 rounded text-sm ${
+                    selected?.name === template.name
+                      ? "bg-blue-50 text-blue-700 font-medium"
+                      : "text-gray-700 hover:bg-gray-100"
+                  }`}
+                >
+                  {TEMPLATE_LABELS[template.name] ?? template.name}
+                </button>
+              ),
+            },
+          ]}
+        />
       </div>
 
       {/* Editor */}

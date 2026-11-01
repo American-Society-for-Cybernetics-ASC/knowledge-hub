@@ -11,6 +11,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -20,11 +21,15 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const result = await login({ email, password });
+      const result = await login({ email, password, remember_me: rememberMe });
       // Store email for use in verify-otp page
       sessionStorage.setItem("auth_email", email);
       if (result.challenge_token) {
         sessionStorage.setItem("challenge_token", result.challenge_token);
+        // Carry remember me through to verify-otp step
+        if (rememberMe) {
+          sessionStorage.setItem("remember_me", "true");
+        }
         router.push("/auth/verify-otp");
       } else {
         window.location.href = "/";
@@ -75,6 +80,20 @@ export default function LoginPage() {
               className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               placeholder="••••••••"
             />
+          </div>
+
+          {/* Remember ME */}
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="remember-me"
+              checked={rememberMe}
+              onChange={ (e) => setRememberMe (e.target.checked) }
+              className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            />
+            <label htmlFor="remember-me" className="text-sm text-gray-700">
+              Remember me for 30 days
+            </label>
           </div>
 
           <button

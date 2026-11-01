@@ -82,6 +82,7 @@ class MembershipsConfig(ModuleConfig, ModuleConfigHelper):
         "polymorphic_identity": get_module_name(),
     }
     __tablename__ = "module_config_" + get_module_name()
+    __table_args__ = (CheckConstraint("auto_deactivate_after_days >= 0"),)
 
     module_name: Mapped[Literal[ModuleName.MEMBERSHIPS]] = mapped_column(
         ForeignKey(ModuleConfig.module_name),
@@ -93,7 +94,10 @@ class MembershipsConfig(ModuleConfig, ModuleConfigHelper):
     )
 
     email_provider: Mapped[Optional[MailSender]] = relationship(MailSender)
+    auto_deactivate: Mapped[bool] = mapped_column(default=True)
+    auto_deactivate_after_days: Mapped[int] = mapped_column(default=30)
 
     @classmethod
     def default(cls) -> MembershipsConfig:
-        return MembershipsConfig()
+        # Make defaults available before SQLAlchemy inserts the new config row.
+        return MembershipsConfig(auto_deactivate=True, auto_deactivate_after_days=30)

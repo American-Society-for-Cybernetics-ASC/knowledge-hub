@@ -14,15 +14,21 @@ from database.mail_providers import GmailAppPasswordMailProvider, GmailOauthMail
 from database.types import MailProviderType
 from mail.model import Email, FailedEmail
 from database import model
+from utils.pagination import Page, PageParams, paginate
 
 
-def get_failed_emails(session: Session) -> list[FailedEmail[Email]]:
-    """Get all emails that have failed to send"""
-    return list(
-        map(
-            FailedEmail[Email].model_validate_sqlalchemy,
-            session.execute(select(model.FailedEmailTable)).scalars().all(),
-        )
+def get_failed_emails(session: Session, params: PageParams) -> Page[FailedEmail[Email]]:
+    """Get a date sorted page of emails that have failed to send."""
+    rows, total = paginate(
+        session,
+        select(model.FailedEmailTable),
+        params,
+        {"last_sent": model.FailedEmailTable.last_sent},
+        "last_sent",
+    )
+    return Page(
+        items=[FailedEmail[Email].model_validate_sqlalchemy(row) for row in rows],
+        total=total,
     )
 
 
