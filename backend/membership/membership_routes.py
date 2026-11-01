@@ -245,6 +245,7 @@ def patch_membership_config(
 
 
 class MembershipSummary(BaseModel):
+    user_id: int
     email: str
     display_name: str
     due_date: datetime
@@ -300,6 +301,7 @@ def get_memberships(
         return Page(
             items=[
                 MembershipSummary(
+                    user_id=db_member.user_id,
                     email=db_member.auth_user.email,
                     display_name=db_member.auth_user.name or db_member.auth_user.email,
                     due_date=db_member.due_date,

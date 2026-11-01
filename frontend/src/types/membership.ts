@@ -7,12 +7,18 @@ export interface ReadMember {
 }
 
 export interface MembershipSummary {
+  user_id: number;
   email: string;
   display_name: string;
   due_date: string;
   member_type: string | null;
   active: boolean;
   cancelling: boolean;
+}
+
+export interface MembershipConfig {
+  auto_deactivate: boolean;
+  auto_deactivate_after_days: number;
 }
 
 export interface MemberType {
