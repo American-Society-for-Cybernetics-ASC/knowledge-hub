@@ -30,6 +30,7 @@ class ApplicationStatus(str, Enum):
     APPROVED = "approved"
     DENIED = "denied"
     REVISION_REQUIRED = "revision_required"
+    OUTDATED = "outdated"
 
 
 class Currency(str, Enum):
@@ -90,6 +91,7 @@ class TZDateTime(TypeDecorator):
         if value is not None:
             value = value.replace(tzinfo=timezone.utc)
         return value
+
 
 class StringArray(TypeDecorator):
     """Helper class that falls back to `;;` delimiter when not using Postgres"""

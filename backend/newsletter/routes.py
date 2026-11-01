@@ -120,7 +120,10 @@ def publish_newsletter(
         ).promotional_email_provider
         subject, message = EmailTemplatesModule().render_template(
             "New Newsletter",
-            {"title": newsletter.name, "link": f"[Read Newsletter →](/newsletters/{newsletter_id})"},
+            {
+                "title": newsletter.name,
+                "link": f"[Read Newsletter →](/newsletters/{newsletter_id})",
+            },
         )
         for user in users:
             NotificationsModule().create_notification(

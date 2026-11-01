@@ -55,6 +55,6 @@ export default function StaticContent({ slug, default: defaultText }: Props) {
 
   if (content) return <div>{renderContent(content)}</div>;
   if (defaultText)
-    return <Typography variant="body1">{defaultText}</Typography>;
+    return <div>{renderContent(defaultText)}</div>;
   return null;
 }

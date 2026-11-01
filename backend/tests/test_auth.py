@@ -1,3 +1,4 @@
+# TODO: some of these tests were broken when email verification was added
 from fastapi.testclient import TestClient
 import pytest
 import pyotp
@@ -326,44 +327,50 @@ def permission_users(mock_get_session):
         current_user = session.get_one(model.AuthUser, TEST_USER_ID)
         current_user.name = "Zoe"
         current_user.email = "zoe@example.com"
-        session.add_all([
-            model.AuthUser(
-                user_id=1,
-                name="Alex",
-                email="zulu@example.com",
-                permissions=Permissions(
-                    tier=PermissionTier.manager,
-                    children={"mail": Permissions(tier=PermissionTier.moderator)},
-                ).model_dump(mode="json"),
-            ),
-            model.AuthUser(
-                user_id=2,
-                name="Alex",
-                email="bravo@example.com",
-                permissions=Permissions(tier=PermissionTier.manager).model_dump(mode="json"),
-            ),
-            model.AuthUser(
-                user_id=3,
-                name="Bella",
-                email="charlie@example.com",
-                permissions=Permissions(tier=PermissionTier.moderator).model_dump(mode="json"),
-            ),
-            model.AuthUser(
-                user_id=4,
-                name="Casey",
-                email="alpha@example.com",
-                # A category manager must not match the global manager filter.
-                permissions=Permissions(
-                    children={"auth": Permissions(tier=PermissionTier.manager)},
-                ).model_dump(mode="json"),
-            ),
-            model.AuthUser(
-                user_id=5,
-                name="Dana",
-                email="delta@example.com",
-                permissions=None,
-            ),
-        ])
+        session.add_all(
+            [
+                model.AuthUser(
+                    user_id=1,
+                    name="Alex",
+                    email="zulu@example.com",
+                    permissions=Permissions(
+                        tier=PermissionTier.manager,
+                        children={"mail": Permissions(tier=PermissionTier.moderator)},
+                    ).model_dump(mode="json"),
+                ),
+                model.AuthUser(
+                    user_id=2,
+                    name="Alex",
+                    email="bravo@example.com",
+                    permissions=Permissions(tier=PermissionTier.manager).model_dump(
+                        mode="json"
+                    ),
+                ),
+                model.AuthUser(
+                    user_id=3,
+                    name="Bella",
+                    email="charlie@example.com",
+                    permissions=Permissions(tier=PermissionTier.moderator).model_dump(
+                        mode="json"
+                    ),
+                ),
+                model.AuthUser(
+                    user_id=4,
+                    name="Casey",
+                    email="alpha@example.com",
+                    # A category manager must not match the global manager filter.
+                    permissions=Permissions(
+                        children={"auth": Permissions(tier=PermissionTier.manager)},
+                    ).model_dump(mode="json"),
+                ),
+                model.AuthUser(
+                    user_id=5,
+                    name="Dana",
+                    email="delta@example.com",
+                    permissions=None,
+                ),
+            ]
+        )
         session.commit()
 
 
@@ -380,10 +387,13 @@ def test_users_pagination(test_server, permission_users):
     assert [u["user_id"] for u in response.json()["items"]] == [3, 4]
 
 
-@pytest.mark.parametrize("sort, ascending_ids", [
-    ("name", [1, 2, 3, 4, 5, TEST_USER_ID]),
-    ("email", [4, 2, 3, 5, TEST_USER_ID, 1]),
-])
+@pytest.mark.parametrize(
+    "sort, ascending_ids",
+    [
+        ("name", [1, 2, 3, 4, 5, TEST_USER_ID]),
+        ("email", [4, 2, 3, 5, TEST_USER_ID, 1]),
+    ],
+)
 @pytest.mark.parametrize("order", ["asc", "desc"])
 def test_users_sort(test_server, permission_users, sort, ascending_ids, order):
     response = test_server.get("/auth/users", params={"sort": sort, "order": order})
@@ -420,13 +430,16 @@ def test_users_unknown_sort(test_server):
     assert response.status_code == 400
 
 
-@pytest.mark.parametrize("params", [
-    {"tier": "invalid"},
-    {"page": -1},
-    {"page_size": 0},
-    {"page_size": 101},
-    {"order": "invalid"},
-])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"tier": "invalid"},
+        {"page": -1},
+        {"page_size": 0},
+        {"page_size": 101},
+        {"order": "invalid"},
+    ],
+)
 def test_users_invalid_params(test_server, params):
     assert test_server.get("/auth/users", params=params).status_code == 422
 

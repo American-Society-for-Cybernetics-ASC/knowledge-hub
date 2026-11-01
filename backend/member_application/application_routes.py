@@ -156,10 +156,12 @@ def approve_application(
             )
 
         AuditLogModule().post_audit(
-            PermissionCategory.MEMBERSHIP, f"Membership application approved for {application_id}"
+            PermissionCategory.MEMBERSHIP,
+            f"Membership application approved for {application_id}",
         )
     except ApplicationNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
 
 @member_application_router.post("/{application_id}/deny")
 def deny_application(
@@ -174,10 +176,12 @@ def deny_application(
             )
 
         AuditLogModule().post_audit(
-            PermissionCategory.MEMBERSHIP, f"Membership application denied for {application_id}"
+            PermissionCategory.MEMBERSHIP,
+            f"Membership application denied for {application_id}",
         )
     except ApplicationNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
 
 @member_application_router.post("/{application_id}/request-revision")
 def request_revision(
@@ -192,7 +196,8 @@ def request_revision(
             )
 
         AuditLogModule().post_audit(
-            PermissionCategory.MEMBERSHIP, f"Membership application revision requested for {application_id}"
+            PermissionCategory.MEMBERSHIP,
+            f"Membership application revision requested for {application_id}",
         )
     except ApplicationNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))

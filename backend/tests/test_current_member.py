@@ -6,7 +6,7 @@ from database import model
 from tests.conftest import TEST_USER_ID
 
 
-MEMBER_ROUTES = [
+MEMBER_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/members/me", None),
     ("PATCH", "/members/me", {"tags": []}),
     ("GET", "/members?q=cybernetics", None),

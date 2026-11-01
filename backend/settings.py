@@ -13,9 +13,6 @@ class Settings(BaseSettings):
     testing: bool = False
     """Set to true when tests are currently executing"""
 
-    # google workspace
-    google_workspace_admin_email: Optional[str] = None
-
     # google cloud
     google_cloud_project_number: Optional[str] = None
     google_workload_identity_pool: Optional[str] = None
@@ -27,10 +24,6 @@ class Settings(BaseSettings):
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
 
-    stripe_api_key: Optional[str] = None
-    stripe_publishable_key: Optional[str] = None
-    stripe_webhook_secret: Optional[str] = None
-
     cron_secret: str = ""
     """The Vercel Cron job secret"""
 
@@ -41,7 +34,7 @@ class Settings(BaseSettings):
     """Fernet key for encrypting TOTP secrets"""
     jwt_issuer: str = "ckh.asc-cybernetics.org"
     """JWT issuer identifier"""
-    jwt_expiry_minutes: int = 10_080  # 1 week
+    jwt_expiry_minutes: int = 1_440  # 1 day
     """JWT token expiry in minutes"""
 
     database_url: str = ""

@@ -16,7 +16,7 @@ oauth_router = APIRouter(prefix="/oauth", tags=["oauth"])
 SCOPES = [
     "https://www.googleapis.com/auth/gmail.send",
     "https://www.googleapis.com/auth/userinfo.email",
-    "openid"
+    "openid",
 ]
 
 
@@ -32,9 +32,7 @@ def google_oauth_begin(request: Request, response: Response):
         + app.url_path_for("google_oauth_callback"),
     )
     authorization_url, state = flow.authorization_url(
-        access_type="offline",
-        include_granted_scopes="true",
-        prompt="consent"
+        access_type="offline", include_granted_scopes="true", prompt="consent"
     )
 
     response.set_cookie(
@@ -81,28 +79,28 @@ def google_oauth_callback(request: Request):
         token_uri="https://oauth2.googleapis.com/token",
     )
 
-    service = googleapiclient.discovery.build('oauth2', 'v2', credentials=credentials)
+    service = googleapiclient.discovery.build("oauth2", "v2", credentials=credentials)
     user_info = service.userinfo().get().execute()
-    google_username = user_info['email']
+    google_username = user_info["email"]
 
     session = flow.authorized_session()
-    google_username = session.get("https://www.googleapis.com/userinfo/v2/me").json()["email"]
+    google_username = session.get("https://www.googleapis.com/userinfo/v2/me").json()[
+        "email"
+    ]
 
     with with_transaction() as session:
         grant = GoogleOauthGrant(
             google_username=google_username,
             refresh_token=credentials.refresh_token,
             token=credentials.token,
-            scopes=credentials.scopes
+            scopes=credentials.scopes,
         )
         session.add(grant)
 
-    content = (
-"""
+    content = """
 Success. You can close this tab now.
 <script>
     window.close();
 </script>
 """
-    )
     return HTMLResponse(content=content)

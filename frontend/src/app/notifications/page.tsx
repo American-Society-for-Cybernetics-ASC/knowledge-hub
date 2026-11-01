@@ -32,7 +32,7 @@ export default function NotificationsPage() {
   // Fetch notifications only if the user is logged in
   const query = usePagedQuery<Notification>(
     currentUser ? "/notifications/" : null,
-    { user_id: currentUser?.user_id, unread_only: unreadOnly },
+    { unread_only: unreadOnly },
     { sort: "created_at", order: "desc" },
   );
   const loading = userLoading || query.isLoading;

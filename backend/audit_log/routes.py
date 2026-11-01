@@ -24,7 +24,7 @@ def get_logs(
     after: datetime | None = None,
     before: datetime | None = None,
     categories: list[PermissionCategory] | None = Query(None, alias="category"),
-    search: str | None = None
+    search: str | None = None,
 ) -> Page[AuditLog]:
     """
     Get all logs, filtered by time, category, and a search term
@@ -44,7 +44,9 @@ def get_logs(
         raise HTTPException(400, "Expected time zone for 'before'")
 
     return module.get_audit_logs(
-        categories=categories, params=params, before=before, after=after, search=search)
+        categories=categories, params=params, before=before, after=after, search=search
+    )
+
 
 @audit_router.get("/categories")
 def get_categories(

@@ -37,16 +37,14 @@ class NotificationsConfig(ModuleConfig, ModuleConfigHelper):
         default=get_module_name(),
     )
     transactional_email_provider_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        ForeignKey(MailSender.id),
-        default=None
+        ForeignKey(MailSender.id), default=None
     )
     transactional_email_provider: Mapped[Optional[MailSender]] = relationship(
         MailSender, foreign_keys=[transactional_email_provider_id]
     )
 
     promotional_email_provider_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        ForeignKey(MailSender.id),
-        default=None
+        ForeignKey(MailSender.id), default=None
     )
     promotional_email_provider: Mapped[Optional[MailSender]] = relationship(
         MailSender, foreign_keys=[promotional_email_provider_id]

@@ -8,7 +8,6 @@ from mailing_list.providers.google_workspace_provider import (
 )
 
 
-
 class MemberNotFoundError(Exception):
     """raised when a member cannot be found"""
 
@@ -132,14 +131,12 @@ class MailingListModule:
                 membership=membership,
             )
 
-    def get_mailing_list_members(
-        self, mailing_list_id: int
-    ) -> list[MailingListMember]:
+    def get_mailing_list_members(self, mailing_list_id: int) -> list[MailingListMember]:
         """Return all members of a mailing list."""
         with database.get_session() as session:
             mailing_list = self.get_mailing_list(session, mailing_list_id)
 
-            google_mailing_list = (MailingList.model_validate_sqlalchemy(mailing_list))
+            google_mailing_list = MailingList.model_validate_sqlalchemy(mailing_list)
 
             emails = self.workspace.get_members(google_mailing_list)
 
@@ -152,17 +149,14 @@ class MailingListModule:
                     .where(model.AuthUser.email == email)
                 ).scalar_one_or_none()
 
-                members.append(MailingListMember(
-                    mailing_list_id=mailing_list_id,
-                    email=email,
-                    member_id=(
-                        member.user_id
-                        if member is not None
-                        else None
-                    ),
-                ))
+                members.append(
+                    MailingListMember(
+                        mailing_list_id=mailing_list_id,
+                        email=email,
+                        member_id=(member.user_id if member is not None else None),
+                    )
+                )
         return members
-
 
     def add_member(self, mailing_list_id: int, email: str) -> None:
         """Assign a member to a mailing list by a manager"""
@@ -208,11 +202,13 @@ class MailingListModule:
 
     def register_mailing_list(self, mailing_list_email: str) -> MailingList:
         """Allows a manager to manually register an existing mailing list. Doesn't automatically import all Google Workspace Groups"""
-        #get all Google Workspace mailing lists
+        # get all Google Workspace mailing lists
         google_mailing_list = self.workspace.get_by_email(mailing_list_email)
 
         if google_mailing_list is None:
-            raise MailingListNotFoundError(f"Google Worksapace mailing list {mailing_list_email} cannot be found")
+            raise MailingListNotFoundError(
+                f"Google Worksapace mailing list {mailing_list_email} cannot be found"
+            )
 
         with database.get_session() as session:
             existing_mailing_list = session.execute(
@@ -235,7 +231,7 @@ class MailingListModule:
             session.refresh(mailing_list)
 
             return MailingList.model_validate_sqlalchemy(mailing_list)
-        
+
     def add_email(
         self, mailing_list_id: int, email: str, member_id: int | None = None
     ) -> None:

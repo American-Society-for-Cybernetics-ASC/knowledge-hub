@@ -1,13 +1,9 @@
-from typing import Literal
+from typing import Literal, Annotated
 import typing
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-from typing import Annotated, Literal
-import uuid
-
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
 
 from auth_module import authorized
 from auth_module.model import PermissionTier
@@ -163,7 +159,6 @@ def post_mail_sender(
         PermissionCategory.MAIL, f"Mail sender created named {provider.name}"
     )
 
-    
     return ReadMailSender.from_db_model(record)
 
 

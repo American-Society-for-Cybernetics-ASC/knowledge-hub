@@ -16,9 +16,8 @@ class MailingListProviderInterface(BaseModel):
         ...
 
     @abstractmethod
-    def get_members(self, mailing_list: MailingList) -> list[str]:
-        ...
-        
+    def get_members(self, mailing_list: MailingList) -> list[str]: ...
+
     @abstractmethod
     def add_user(self, email: str, mailing_list: MailingList) -> None:
         """
