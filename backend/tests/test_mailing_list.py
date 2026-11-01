@@ -6,8 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 from database import model
 from mailing_list.module import MailingListModule
-from utils.pagination import PageParams
-
+from mailing_list.model import MailingList
 
 @pytest.fixture
 def mailing_list_module() -> MailingListModule:
@@ -70,9 +69,15 @@ def create_mailing_list_member(
 
 
 def test_register_mailing_list(mock_get_session, mailing_list_module):
+    mailing_list_module.workspace.get_by_email.return_value = MailingList(
+            name="Test Group",
+            description="Test mailing list",
+            email="test@gmail.com",
+        )
     mailing_list = mailing_list_module.register_mailing_list("test@gmail.com")
+    assert mailing_list.name == "Test Group"
     assert mailing_list.email == "test@gmail.com"
-    assert mailing_list.name == "test@gmail.com"
+    assert mailing_list.description == "Test mailing list"
 
 
 def test_get_mailing_lists(mock_get_session, mailing_list_module):
@@ -91,21 +96,22 @@ def test_join_mailing_list(mock_get_session, mailing_list_module):
     member_id = create_member(mock_get_session)
 
     mailing_list_module.join_mailing_list(mailing_list_id, member_id)
-    members = mailing_list_module.get_mailing_list_members(mailing_list_id, PageParams())
-
-    assert members.total == 1
-    assert len(members.items) == 1
-    assert members.items[0].member_id == member_id
-    assert members.items[0].email == "member@gmail.com"
 
     mailing_list_module.workspace.add_user.assert_called_once()
-    user_email, google_mailing_list = (
-        mailing_list_module.workspace.add_user.call_args.args
-    )
+
+    user_email, google_mailing_list = (mailing_list_module.workspace.add_user.call_args.args)
 
     assert user_email == "member@gmail.com"
     assert google_mailing_list.email == "test@gmail.com"
 
+    mailing_list_module.workspace.get_members.return_value = ["member@gmail.com"]
+
+    members = mailing_list_module.get_mailing_list_members(mailing_list_id)
+    
+    assert len(members) == 1
+    assert members[0].member_id == member_id
+    assert members[0].email == "member@gmail.com"
+    
 
 def test_leave_mailing_list(mock_get_session, mailing_list_module):
     mailing_list_id = create_mailing_list(mock_get_session)
@@ -119,16 +125,17 @@ def test_leave_mailing_list(mock_get_session, mailing_list_module):
     )
 
     mailing_list_module.leave_mailing_list(mailing_list_id, member_id)
-    members = mailing_list_module.get_mailing_list_members(mailing_list_id, PageParams())
 
-    assert members.total == 0
-    assert members.items == []
+    mailing_list_module.workspace.get_members.return_value = []
+
+    members = mailing_list_module.get_mailing_list_members(mailing_list_id)
+
+    assert members == []
 
     mailing_list_module.workspace.remove_user.assert_called_once()
 
-    user_email, google_mailing_list = (
-        mailing_list_module.workspace.remove_user.call_args.args
-    )
+    user_email, google_mailing_list = (mailing_list_module.workspace.remove_user.call_args.args)
+    
     assert user_email == "member@gmail.com"
     assert google_mailing_list.email == "test@gmail.com"
 
@@ -216,97 +223,6 @@ def test_add_email(mock_get_session, mailing_list_module):
     assert google_mailing_list.email == "test@gmail.com"
 
 
-@pytest.fixture
-def paged_mailing_list(mock_get_session):
-    mailing_list_id = create_mailing_list(mock_get_session)
-    other_list_id = create_mailing_list(mock_get_session, "other@gmail.com")
-    member_id = create_member(mock_get_session)
-    with mock_get_session() as session:
-        # Insert in reverse email order
-        session.add_all(
-            model.MailingListMember(
-                mailing_list_id=mailing_list_id,
-                email=f"member{i:02}@gmail.com",
-                member_id=member_id if i == 0 else None,
-            )
-            for i in reversed(range(30))
-        )
-        session.add(
-            model.MailingListMember(
-                mailing_list_id=other_list_id, email="aaa@gmail.com"
-            )
-        )
-        session.commit()
-    return mailing_list_id, member_id
 
 
-def test_members_default_page(test_server, paged_mailing_list):
-    mailing_list_id, member_id = paged_mailing_list
-    response = test_server.get(f"/mailing-lists/{mailing_list_id}/members")
-    assert response.status_code == 200
-    page = response.json()
-    assert page["total"] == 30
-    assert [row["email"] for row in page["items"]] == [
-        f"member{i:02}@gmail.com" for i in range(25)
-    ]
-    assert page["items"][0] == {
-        "mailing_list_id": mailing_list_id,
-        "email": "member00@gmail.com",
-        "member_id": member_id,
-    }
-    assert page["items"][1]["member_id"] is None
 
-
-@pytest.mark.parametrize("order", ["asc", "desc"])
-def test_members_email_sort_and_paging(test_server, paged_mailing_list, order):
-    mailing_list_id, _ = paged_mailing_list
-    emails = []
-    for page in range(3):
-        response = test_server.get(
-            f"/mailing-lists/{mailing_list_id}/members",
-            params={"page": page, "page_size": 11, "sort": "email", "order": order},
-        )
-        assert response.status_code == 200
-        result = response.json()
-        assert result["total"] == 30
-        assert len(result["items"]) == (11 if page < 2 else 8)
-        assert all(row["mailing_list_id"] == mailing_list_id for row in result["items"])
-        emails.extend(row["email"] for row in result["items"])
-    expected = [f"member{i:02}@gmail.com" for i in range(30)]
-    assert emails == (expected if order == "asc" else expected[::-1])
-
-
-def test_members_empty_list(test_server, mock_get_session):
-    mailing_list_id = create_mailing_list(mock_get_session)
-    response = test_server.get(f"/mailing-lists/{mailing_list_id}/members")
-    assert response.status_code == 200
-    assert response.json() == {"items": [], "total": 0}
-
-
-def test_members_missing_list(test_server):
-    response = test_server.get("/mailing-lists/999/members")
-    assert response.status_code == 200
-    assert response.json() == {"items": [], "total": 0}
-
-
-def test_members_past_last_page(test_server, paged_mailing_list):
-    mailing_list_id, _ = paged_mailing_list
-    response = test_server.get(
-        f"/mailing-lists/{mailing_list_id}/members", params={"page": 2}
-    )
-    assert response.status_code == 200
-    assert response.json() == {"items": [], "total": 30}
-
-
-@pytest.mark.parametrize(
-    ("params", "status"),
-    [
-        ({"sort": "member_id"}, 400),
-        ({"page": -1}, 422),
-        ({"page_size": 0}, 422),
-        ({"page_size": 101}, 422),
-        ({"order": "invalid"}, 422),
-    ],
-)
-def test_members_invalid_parameters(test_server, params, status):
-    assert test_server.get("/mailing-lists/999/members", params=params).status_code == status
