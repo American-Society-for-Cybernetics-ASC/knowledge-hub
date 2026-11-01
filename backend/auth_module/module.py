@@ -6,6 +6,7 @@ from jose import jwt
 from cryptography.hazmat.primitives import serialization
 
 import pyotp
+import re
 
 from audit_log.module import AuditLogModule
 from database.types import PermissionCategory
@@ -19,6 +20,13 @@ from mail.model import Email
 from sqlalchemy import update as sql_update
 
 ph = PasswordHasher()
+
+
+# OWASP - aligned password policy
+_PASSWORD_MIN_LEN = 8
+_PASSWORD_RE = re.compile(
+    r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};\'\":\\|,.<>\/?`~]).{8,}$'
+)
 
 
 class AuthModule:
@@ -43,6 +51,53 @@ class AuthModule:
             serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
         ).decode()
 
+    def _validate_password(self, password: str) -> None:
+        """
+        Enforces OWASP password policy
+ 
+        Requirements:
+        - Minimum 8 characters
+        - At least one uppercase letter
+        - At least one lowercase letter
+        - At least one digit
+        - At least one special character
+ 
+        Raises ValueError with a descriptive message on failure.
+        """
+        if len(password) < _PASSWORD_MIN_LEN:
+            raise ValueError(
+                f"Password must be at least {_PASSWORD_MIN_LEN} characters long."
+            )
+        if not re.search(r'[A-Z]', password):
+            raise ValueError("Password must contain at least one uppercase letter.")
+        if not re.search(r'[a-z]', password):
+            raise ValueError("Password must contain at least one lowercase letter.")
+        if not re.search(r'\d', password):
+            raise ValueError("Password must contain at least one number.")
+        if not re.search(r'[!@#$%^&*()_+\-=\[\]{};\'\":\\|,.<>\/?`~]', password):
+            raise ValueError("Password must contain at least one special character.")
+
+    def _make_jwt(self, user: model.AuthUser, remember_me: bool = False) -> str:
+        """
+        Issues a signed RS256 JWT for the given user.
+ 
+        If remember_me is True, the token is valid for up to 30 days. Otherwise the standard jwt_expiry_minutes setting is used.
+        """
+        if remember_me:
+            expiry = datetime.now(timezone.utc) + timedelta(days=30)
+        else:
+            expiry = datetime.now(timezone.utc) + timedelta(
+                minutes=SETTINGS.jwt_expiry_minutes
+            )
+ 
+        payload = {
+            "sub": str(user.user_id),
+            "email": user.email,
+            "iss": SETTINGS.jwt_issuer,
+            "exp": expiry,
+        }
+        return jwt.encode(payload, self._get_private_key(), algorithm="RS256")
+
     def register(self, email: str, password: str, display_name: str) -> str:
         """
         Registers a new user account.
@@ -56,6 +111,8 @@ class AuthModule:
 
         Raises ValueError if email already exists.
         """
+        self._validate_password(password)
+
         with database.get_session() as session:
             # Check if email already exists
             existing = (
@@ -159,7 +216,7 @@ class AuthModule:
 
             return True
 
-    def login(self, email: str, password: str) -> dict:
+    def login(self, email: str, password: str, remember_me: bool = False) -> dict:
         """
         First step of login - verifies email and password.
 
@@ -222,19 +279,12 @@ class AuthModule:
 
             # JWT issual if user has not enabled TOTP
             if not user.totp_enabled:
-                payload = {
-                    "sub": str(user.user_id),
-                    "email": user.email,
-                    "iss": SETTINGS.jwt_issuer,
-                    "exp": datetime.now(timezone.utc)
-                    + timedelta(minutes=SETTINGS.jwt_expiry_minutes),
-                }
-                token = jwt.encode(payload, self._get_private_key(), algorithm="RS256")
-                return {"challenge_token": None, "token": token}
+                token = self._make_jwt(user, remember_me)
+                return {"challenge_token": None, "token": token, "remember_me": remember_me}
             # Return challenge token
-            return {"challenge_token": f"challenge:{user.user_id}", "token": None}
+            return {"challenge_token": f"challenge:{user.user_id}", "token": None, "remember_me": remember_me}
 
-    def verify_otp(self, email: str, code: str, challenge_token: str) -> str:
+    def verify_otp(self, email: str, code: str, challenge_token: str, remember_me: bool = False) -> str:
         """
         Second step of login - verifies TOTP code and issues JWT.
 
@@ -274,19 +324,7 @@ class AuthModule:
             user.last_login = datetime.now(timezone.utc)
             session.commit()
 
-            # JWT payload
-            payload = {
-                "sub": str(user.user_id),
-                "email": user.email,
-                "iss": SETTINGS.jwt_issuer,
-                "exp": datetime.now(timezone.utc)
-                + timedelta(minutes=SETTINGS.jwt_expiry_minutes),
-            }
-
-            # Sign the JWT with RSA private key
-            token = jwt.encode(payload, self._get_private_key(), algorithm="RS256")
-
-            return token
+            return self._make_jwt(user, remember_me=remember_me)
 
     def change_password(
         self, user_id: int, current_password: str, new_password: str
@@ -310,6 +348,7 @@ class AuthModule:
             except VerifyMismatchError:
                 raise ValueError("Current password is incorrect")
 
+            self._validate_password(new_password)
             user.hash_password = ph.hash(new_password)
             session.commit()
 
@@ -425,6 +464,7 @@ class AuthModule:
             if not user:
                 raise ValueError("User not found")
 
+            self._validate_password(new_password)
             user.hash_password = ph.hash(new_password)
             reset_token.used = True
             session.commit()
