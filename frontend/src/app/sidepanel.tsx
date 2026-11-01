@@ -95,7 +95,7 @@ export default function SidePanel() {
               <ListItemButton component={Link} href="/mailing-list">
                 <ListItemText primary="Mailing Lists" />
               </ListItemButton>
-              
+
               <ListItemButton component={Link} href="/newsletters">
                 <ListItemText primary="Newsletters" />
               </ListItemButton>
@@ -116,8 +116,12 @@ export default function SidePanel() {
                 <ListItemText primary="Member Matching" />
               </ListItemButton>
 
+              <ListItemButton component={Link} href="/members">
+                <ListItemText primary="Member Search" />
+              </ListItemButton>
+
               <ListItemButton component={Link} href="/members/me">
-                <ListItemText primary="Profile" />
+                <ListItemText primary="Your Profile" />
               </ListItemButton>
 
               {/* Admin/moderator only */}

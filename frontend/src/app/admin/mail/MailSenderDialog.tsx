@@ -345,7 +345,7 @@ function GmailAppPasswordForm({
             type="password"
             name="app_password"
             // Indicate that it is currently filled out, even though we aren't allowed to know its current value
-            value={app_password === undefined ? "___________" : app_password}
+            value={(baseProvider !== undefined && app_password === undefined) ? "___________" : app_password || ""}
             onKeyDown={() => {
               if (app_password === undefined) {
                 setAppPassword("");
