@@ -22,7 +22,8 @@ export interface PagedQuery<T> {
 }
 
 // Type for filters used in the query
-type Filters = Record<string, string | number | boolean | null | undefined>;
+type FilterValue = string | number | boolean | null | undefined;
+type Filters = Record<string, FilterValue | string[]>;
 
 /**
  * Hook for fetching paginated data from an API endpoint.
@@ -48,9 +49,11 @@ export function usePagedQuery<T>(
   Object.entries(filters)
     .sort(([a], [b]) => a.localeCompare(b))
     .forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== "") {
+      if (Array.isArray(value)) {
+        [...value].sort().forEach((item) => params.append(key, item));
+      } else if (value !== undefined && value !== null && value !== "") {
         params.set(key, String(value));
-      }
+      } 
     });
 
   const filterKey = JSON.stringify([endpoint, params.toString()]);
