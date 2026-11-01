@@ -1,4 +1,5 @@
 "use client";
+import DataTable from "@/components/ui/DataTable";
 import { useEffect, useState, useRef } from "react";
 import { Typography, Button } from "@mui/material";
 import { backendFetch } from "@/lib/api/client";
@@ -133,18 +134,36 @@ export default function NewslettersAdmin() {
             + New
           </button>
         </div>
-        {newsletters.map((n) => (
-          <div
-            key={n.id}
-            onClick={() => selectNewsletter(n)}
-            className={`p-2 rounded cursor-pointer mb-1 text-sm ${selected?.id === n.id ? "bg-blue-50 font-medium" : "hover:bg-gray-50"}`}
-          >
-            {n.name || "Untitled"}
-            {n.published && (
-              <span className="ml-2 text-xs text-green-600">Published</span>
-            )}
-          </div>
-        ))}
+        <DataTable
+          rows={newsletters}
+          rowKey={(newsletter) => newsletter.id}
+          columns={[
+            {
+              key: "name",
+              label: "Name",
+              sortable: true,
+              sortValue: (newsletter) => newsletter.name || "Untitled",
+              render: (newsletter) => (
+                <button
+                  onClick={() => selectNewsletter(newsletter)}
+                  className={`w-full text-left p-2 rounded text-sm ${selected?.id === newsletter.id ? "bg-blue-50 font-medium" : "hover:bg-gray-50"}`}
+                >
+                  {newsletter.name || "Untitled"}
+                </button>
+              ),
+            },
+            {
+              key: "published",
+              label: "Published",
+              sortable: true,
+              sortValue: (newsletter) => newsletter.published,
+              render: (newsletter) =>
+                newsletter.published ? (
+                  <span className="text-xs text-green-600">Published</span>
+                ) : null,
+            },
+          ]}
+        />
       </div>
 
       <div className="flex-1 max-w-2xl">

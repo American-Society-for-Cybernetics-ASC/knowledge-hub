@@ -1,17 +1,12 @@
 "use client";
 
+import DataTable from "@/components/ui/DataTable";
+import { usePagedQuery } from "@/hooks/usePagedQuery";
 import { backendFetch } from "@/lib/api/client";
 import {
-  Autocomplete,
-  Skeleton,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
   TextField,
   Typography,
+  Autocomplete,
 } from "@mui/material";
 import { useEffect, useState } from "react";
 import useSWR from "swr";
@@ -20,6 +15,7 @@ const SEARCH_DEBOUNCE_MS = 300; // The delay between typing and enacting the sea
                                 // Lower is more responsive but makes more (perhaps unnecessary) API calls.
 
 interface AuditLog {
+  id: number;
   category: string;
   log: string;
   timestamp: string;
@@ -31,8 +27,8 @@ function formatCategory(category: string) {
 }
 
 export default function AdminAuditPage() {
-  const [before, setBefore] = useState<string | undefined>();
-  const [after, setAfter] = useState<string | undefined>();
+  const [before, setBefore] = useState("");
+  const [after, setAfter] = useState("");
   const [categories, setCategories] = useState<string[]>([]);
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
@@ -48,104 +44,81 @@ export default function AdminAuditPage() {
   const { data: permittedCategories } = useSWR<string[]>(
     "/audit_log/categories",
     backendFetch,
-  )
-
-  const { data, error } = useSWR<AuditLog[]>(
-    ["/audit_log", before, after, categories, search],
-    ([url, before, after, categories, search]) => {
-      const params = new URLSearchParams();
-      if (before) {
-        const beforeDate = new Date(before as string);
-        params.append("before", beforeDate.toISOString());
-      }
-      if (after) {
-        const afterDate = new Date(before as string);
-        params.append("after", afterDate.toISOString());
-      }
-      for (const category of categories as string[]) {
-        params.append("category", category);
-      }
-      if (search) {
-        params.append("search", search as string);
-      }
-      return backendFetch(`${url}?${params}`);
+  );
+  
+  // Query the audit log API
+  const query = usePagedQuery<AuditLog>(
+    "/audit_log",
+    {
+      before: before ? new Date(before).toISOString() : undefined,
+      after: after ? new Date(after).toISOString() : undefined,
+      category: categories,
+      search,
     },
+    { sort: "timestamp", order: "desc" },
   );
 
   return (
     <>
       <Typography variant={"h4"}>Audit Log</Typography>
-      <form>
-        {/* These text fields must not rerender every time we refetch */}
-        <Stack
-          direction="row"
-          spacing={1}
-          useFlexGap
-          sx={{ flexWrap: "wrap", my: 2 }}
-        >
-          <TextField
-            type="search"
-            label="Search"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-          />
-          <Autocomplete
-            multiple
-            disableCloseOnSelect
-            options={permittedCategories ?? []}
-            value={categories}
-            onChange={(_, value) => setCategories(value)}
-            getOptionLabel={formatCategory}
-            sx={{ minWidth: 260 }}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label="Categories"
-                placeholder={categories.length ? undefined : "All categories"}
-              />
-            )}
-          />
-          <TextField
-            type={"datetime-local"}
-            onChange={(e) => setBefore(e.target.value)}
-            label="Before"
-            slotProps={{ inputLabel: { shrink: true } }}
-          ></TextField>
-          <TextField
-            type={"datetime-local"}
-            onChange={(e) => setAfter(e.target.value)}
-            label="After"
-            slotProps={{ inputLabel: { shrink: true } }}
-          ></TextField>
-        </Stack>
-      </form>
-      {data ? <AuditLogTable data={data} /> : <Skeleton />}
+      <div className="flex flex-wrap gap-4 mb-4">
+        <TextField
+          type="search"
+          label="Search"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+        />
+        <Autocomplete
+          multiple
+          disableCloseOnSelect
+          options={permittedCategories ?? []}
+          value={categories}
+          onChange={(_, value) => setCategories(value)}
+          getOptionLabel={formatCategory}
+          sx={{ minWidth: 260 }}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              label="Categories"
+              placeholder={categories.length ? undefined : "All categories"}
+            />
+          )}
+        />
+        <TextField
+          type="datetime-local"
+          value={before}
+          onChange={(event) => setBefore(event.target.value)}
+          label="Before"
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+        <TextField
+          type="datetime-local"
+          value={after}
+          onChange={(event) => setAfter(event.target.value)}
+          label="After"
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+      </div>
+      <DataTable
+        query={query}
+        rowKey={(log) => log.id}
+        emptyMessage="No matching audit logs."
+        columns={[
+          {
+            key: "category",
+            label: "Category",
+            sortable: true,
+            render: (log) => formatCategory(log.category),
+          },
+          {
+            key: "timestamp",
+            label: "Time",
+            sortable: true,
+            render: (log) => new Date(log.timestamp).toLocaleString(),
+          },
+          { key: "log", label: "Log", render: (log) => log.log },
+        ]}
+      />
     </>
-  );
-}
-
-function AuditLogTable({ data }: { data: AuditLog[] }) {
-  return (
-    <Table>
-      <TableHead>
-        <TableRow>
-          <TableCell>Category</TableCell>
-          <TableCell>Time</TableCell>
-          <TableCell>Log</TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {data.map((log, i) => {
-          const time = new Date(log.timestamp);
-          return (
-            <TableRow key={`${log.timestamp}-${i}`}>
-              <TableCell>{formatCategory(log.category)}</TableCell>
-              <TableCell>{time.toLocaleString()}</TableCell>
-              <TableCell>{log.log}</TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
   );
 }

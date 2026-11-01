@@ -1,5 +1,5 @@
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from database.types import PermissionCategory
 from .module import MailingListModule, MemberNotFoundError, MailingListNotFoundError
@@ -9,6 +9,7 @@ from mailing_list.providers.google_workspace_provider import (
     GoogleWorkspaceConfigurationError,
 )
 from auth_module import authorized, user_id, PermissionTier
+from utils.pagination import Page, PageParams
 from audit_log.module import AuditLogModule
 
 
@@ -64,9 +65,10 @@ def join_mailing_list(
 def get_mailing_list_members(
     mailing_list_id: int,
     module: Annotated[MailingListModule, Depends(get_mailing_list_module)],
-) -> list[MailingListMember]:
-    """get a list of all members from a mailing list"""
-    return module.get_mailing_list_members(mailing_list_id)
+    params: Annotated[PageParams, Query()],
+) -> Page[MailingListMember]:
+    """Get a sorted page of members from a mailing list."""
+    return module.get_mailing_list_members(mailing_list_id, params)
 
 
 @mailing_list_router.post("/{mailing_list_id}/members/add")

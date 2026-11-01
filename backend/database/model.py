@@ -44,22 +44,24 @@ class Member(Base):
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     dues_email_step: Mapped[DuesEmailStep] = mapped_column(default=DuesEmailStep.NONE)
 
-    profile = relationship("Profile", back_populates="member", uselist=False)
+    profile = relationship("Profile", back_populates="member", uselist=False, cascade="all, delete-orphan")
     member_type: Mapped[MemberType | None] = relationship(
         "MemberType", uselist=False, lazy="joined"
     )
     mailing_list_memberships = relationship(
-        "MailingListMember", back_populates="member"
+        "MailingListMember", back_populates="member", cascade="all, delete-orphan"
     )
     outgoing_matches = relationship(
         "MemberMatching",
         foreign_keys="MemberMatching.active_member_id",
         back_populates="active_member",
+        cascade="all, delete-orphan"
     )
     incoming_matches = relationship(
         "MemberMatching",
         foreign_keys="MemberMatching.suggested_member_id",
         back_populates="suggested_member",
+        cascade="all, delete-orphan"
     )
 
     auth_user: Mapped[AuthUser] = relationship("AuthUser")
@@ -193,6 +195,7 @@ class AuthUser(Base):
 
     last_login = mapped_column(TZDateTime)
     hash_password = mapped_column(String)
+    email_verified = mapped_column(Boolean, default=False, nullable=False)
 
     currency: Mapped[Currency] = mapped_column(
         String, nullable=False, server_default=Currency.USD.value
@@ -370,4 +373,22 @@ class Newsletter(Base):
     content = mapped_column(String, nullable=False, default="")
     published = mapped_column(Boolean, nullable=False, default=False)
     published_at = mapped_column(TZDateTime, nullable=True)
+    created_at = mapped_column(TZDateTime, server_default=func.now())
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+    id = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = mapped_column(Integer, ForeignKey("auth_users.user_id", ondelete="CASCADE"), nullable=False)
+    token = mapped_column(String(64), unique=True, nullable=False)
+    expires_at = mapped_column(TZDateTime, nullable=False)
+    used = mapped_column(Boolean, nullable=False, default=False)
+    created_at = mapped_column(TZDateTime, server_default=func.now())
+
+class EmailVerificationToken(Base):
+    __tablename__ = "email_verification_tokens"
+    id = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = mapped_column(Integer, ForeignKey("auth_users.user_id", ondelete="CASCADE"), nullable=False)
+    token = mapped_column(String(64), unique=True, nullable=False)
+    expires_at = mapped_column(TZDateTime, nullable=False)
     created_at = mapped_column(TZDateTime, server_default=func.now())
