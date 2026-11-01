@@ -1,21 +1,37 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Button, Grid, Typography } from "@mui/material";
 import StaticContent from "@/components/StaticContent";
+import { getCurrentUser } from "@/lib/api/me";
 
 interface NavItem {
   label: string;
   href: string;
 }
 
-const navItems: NavItem[] = [
-  // { label: "Groups", href: "/groups" },
-  { label: "Membership", href: "/membership" },
-  { label: "Notifications", href: "/notifications" },
-  { label: "Admin", href: "/admin" },
-];
-
 export default function Home() {
+  const [isAdminOrMod, setIsAdminOrMod] = useState(false);
+
+  useEffect(() => {
+    getCurrentUser()
+      .then((user) => {
+        setIsAdminOrMod(
+          user.tier === "administrator" ||
+            user.tier === "manager" ||
+            user.tier === "moderator",
+        );
+      })
+      .catch(() => {});
+  }, []);
+
+  const navItems: NavItem[] = [
+    { label: "Groups", href: "/groups" },
+    { label: "Membership", href: "/membership" },
+    { label: "Notifications", href: "/notifications" },
+    ...(isAdminOrMod ? [{ label: "Admin", href: "/admin" }] : []),
+  ];
+
   return (
     <div>
       <header>

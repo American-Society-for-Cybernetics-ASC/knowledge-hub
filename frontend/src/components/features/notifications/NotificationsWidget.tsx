@@ -12,8 +12,9 @@ export default function NotificationsWidget() {
     async function fetchUnreadCount() {
       try {
         const currentUser = await getCurrentUser();
-        const notifications = await getNotifications(currentUser.user_id, true);
-        setUnreadCount(notifications.length);
+        // The total includes unread notifications beyond the first page
+        const notifications = await getNotifications(currentUser.user_id, true, 0, 1);
+        setUnreadCount(notifications.total);
       } catch {
         setUnreadCount(0);
       }

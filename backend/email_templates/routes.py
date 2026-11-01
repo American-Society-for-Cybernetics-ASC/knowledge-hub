@@ -6,6 +6,8 @@ from auth_module import PermissionTier, authorized
 import database
 from email_templates.module import EmailTemplatesModule
 from email_templates.model import EmailTemplateData, EmailTemplateUpdate
+from audit_log.module import AuditLogModule
+from database.types import PermissionCategory
 
 email_templates_router = APIRouter(prefix="/email-templates", tags=["email-templates"])
 
@@ -44,4 +46,8 @@ def update_template(
     template = module.update_template(name, update)
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
+
+    AuditLogModule().post_audit(
+        PermissionCategory.MAIL, f"Updated email template named {name}"
+    )
     return template

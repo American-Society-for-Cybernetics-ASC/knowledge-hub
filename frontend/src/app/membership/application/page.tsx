@@ -146,7 +146,7 @@ function ActionButton({
   const { mutate } = useSWRConfig();
   const addError = useAddError();
 
-  if (member === null) {
+  if (member === null || !member.active) {
     async function createMembership() {
       const purchaseMembership: PurchaseMembership = {
         application_id: application.application_id,
