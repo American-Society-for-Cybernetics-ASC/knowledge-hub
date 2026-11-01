@@ -1,17 +1,10 @@
 "use client";
 
+import DataTable from "@/components/ui/DataTable";
 import { backendFetch } from "@/lib/api/client";
 import { ApplicationSummary } from "@/types/membership";
 import { RateReview } from "@mui/icons-material";
-import {
-  Button,
-  Skeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-} from "@mui/material";
+import { Button, Skeleton } from "@mui/material";
 import { useState } from "react";
 import useSWR from "swr";
 import UserApplicationModal from "./UserApplicationModal";
@@ -41,33 +34,44 @@ export default function ApplicationManagement() {
           onClose={() => setUser(undefined)}
         ></UserApplicationModal>
       )}
-      <Table>
-        <TableHead>
-          <TableRow>
-            <TableCell>Email</TableCell>
-            <TableCell>Display Name</TableCell>
-            <TableCell>Last Application</TableCell>
-            <TableCell></TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {data.map((summary) => {
-            const lastApplication = new Date(summary.last_application);
-            return (
-              <TableRow key={summary.user_id}>
-                <TableCell>{summary.email}</TableCell>
-                <TableCell>{summary.name}</TableCell>
-                <TableCell>{lastApplication.toLocaleString()}</TableCell>
-                <TableCell>
-                  <Button onClick={() => setUser(summary)}>
-                    <RateReview />
-                  </Button>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+      <DataTable
+        rows={data}
+        rowKey={(summary) => summary.user_id}
+        columns={[
+          {
+            key: "email",
+            label: "Email",
+            sortable: true,
+            sortValue: (summary) => summary.email,
+            render: (summary) => summary.email,
+          },
+          {
+            key: "name",
+            label: "Display Name",
+            sortable: true,
+            sortValue: (summary) => summary.name,
+            render: (summary) => summary.name,
+          },
+          {
+            key: "last_application",
+            label: "Last Application",
+            sortable: true,
+            sortValue: (summary) =>
+              new Date(summary.last_application).getTime(),
+            render: (summary) =>
+              new Date(summary.last_application).toLocaleString(),
+          },
+          {
+            key: "review",
+            label: "",
+            render: (summary) => (
+              <Button onClick={() => setUser(summary)}>
+                <RateReview />
+              </Button>
+            ),
+          },
+        ]}
+      />
     </>
   );
 }

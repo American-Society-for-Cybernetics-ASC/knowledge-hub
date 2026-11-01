@@ -1,3 +1,4 @@
+import DataTable from "@/components/ui/DataTable";
 import { useAddError } from "@/components/layout/ErrorContext";
 import { backendFetch } from "@/lib/api/client";
 import { MemberType } from "@/types/membership";
@@ -9,11 +10,6 @@ import {
   DialogContent,
   DialogTitle,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
   TextField,
 } from "@mui/material";
 import { useState } from "react";
@@ -38,31 +34,38 @@ export default function MemberTypes() {
       <Button variant="contained" size="small" onClick={() => setDialog("new")}>
         <Add />
       </Button>
-      <Table>
-        <TableHead>
-          <TableRow>
-            <TableCell>Name</TableCell>
-            <TableCell>Price</TableCell>
-            <TableCell>Edit</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {(data || []).map((type, i) => (
-            <TableRow key={`member-type-${i}`}>
-              <TableCell>{type.name}</TableCell>
-              <TableCell>{type.price}</TableCell>
-              <TableCell>
-                <Button
-                  title={`Edit member type: ${type.name}`}
-                  onClick={() => setDialog(type)}
-                >
-                  <Settings />
-                </Button>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable
+        rows={data || []}
+        rowKey={(type) => type.id}
+        columns={[
+          {
+            key: "name",
+            label: "Name",
+            sortable: true,
+            sortValue: (type) => type.name,
+            render: (type) => type.name,
+          },
+          {
+            key: "price",
+            label: "Price",
+            sortable: true,
+            sortValue: (type) => type.price,
+            render: (type) => type.price,
+          },
+          {
+            key: "edit",
+            label: "Edit",
+            render: (type) => (
+              <Button
+                title={`Edit member type: ${type.name}`}
+                onClick={() => setDialog(type)}
+              >
+                <Settings />
+              </Button>
+            ),
+          },
+        ]}
+      />
     </>
   );
 }

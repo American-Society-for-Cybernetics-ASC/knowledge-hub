@@ -1,20 +1,20 @@
 "use client";
 
 import { backendFetch } from "@/lib/api/client";
-import { MembershipSummary } from "@/types/membership";
+import type { MembershipSummary, MemberType } from "@/types/membership";
+import DataTable from "@/components/ui/DataTable";
+import { usePagedQuery } from "@/hooks/usePagedQuery";
+import { useState } from "react";
 import {
-  Skeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
   Typography,
 } from "@mui/material";
 import useSWR from "swr";
 import MemberTypes from "./MembershipTypeConfig";
 import MemberStatusChip from "@/components/features/membership/MemberStatusChip";
-import { useAddError } from "@/components/layout/ErrorContext";
 import ApplicationManagement from "./ApplicationManagement";
 
 export default function Page() {
@@ -32,49 +32,97 @@ export default function Page() {
 }
 
 function MembershipList() {
-  const addError = useAddError();
-  const { data } = useSWR<MembershipSummary[]>(
-    "/membership/admin/members",
+  const [memberType, setMemberType] = useState("");
+  const [active, setActive] = useState("");
+  
+  // Query the member types API
+  const { data: memberTypes } = useSWR<MemberType[]>(
+    "/membership/member_type",
     backendFetch,
-    {
-      onError: addError,
-    },
+  );
+  // Query the memberships API
+  const query = usePagedQuery<MembershipSummary>(
+    "/membership/admin/members",
+    { member_type: memberType, active },
+    { sort: "name" },
   );
 
-  return <>{data ? <MembershipTable data={data} /> : <Skeleton />}</>;
-}
-
-function MembershipTable({ data }: { data: MembershipSummary[] }) {
+  // Return the membership list
   return (
-    <Table>
-      <TableHead>
-        <TableRow>
-          <TableCell>Email</TableCell>
-          <TableCell>Display Name</TableCell>
-          <TableCell>Next Payment Due</TableCell>
-          <TableCell>Type</TableCell>
-          <TableCell>Status</TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {data.map((member) => {
-          const due_date = new Date(member.due_date);
-          return (
-            <TableRow key={`membership-row-${member.email}`}>
-              <TableCell>{member.email}</TableCell>
-              <TableCell>{member.display_name}</TableCell>
-              <TableCell>{due_date.toLocaleString()}</TableCell>
-              <TableCell>{member.member_type || "<None Selected>"}</TableCell>
-              <TableCell>
-                <MemberStatusChip
-                  active={member.active}
-                  cancelling={member.cancelling}
-                />
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+    <>
+      <div className="flex flex-wrap gap-4 mb-4">
+        <FormControl size="small" sx={{ minWidth: 180 }}>
+          <InputLabel id="membership-type-label">Member type</InputLabel>
+          <Select
+            labelId="membership-type-label"
+            id="membership-type"
+            label="Member type"
+            value={memberType}
+            onChange={(event) => setMemberType(event.target.value)}
+          >
+            <MenuItem value="">All types</MenuItem>
+            {(memberTypes ?? []).map((type) => (
+              <MenuItem key={type.id} value={type.id}>
+                {type.name}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        <FormControl size="small" sx={{ minWidth: 160 }}>
+          <InputLabel id="membership-active-label">Active status</InputLabel>
+          <Select
+            labelId="membership-active-label"
+            id="membership-active"
+            label="Active status"
+            value={active}
+            onChange={(event) => setActive(event.target.value)}
+          >
+            <MenuItem value="">All statuses</MenuItem>
+            <MenuItem value="true">Active</MenuItem>
+            <MenuItem value="false">Inactive</MenuItem>
+          </Select>
+        </FormControl>
+      </div>
+      <DataTable
+        query={query}
+        rowKey={(member) => member.email}
+        emptyMessage="No matching memberships."
+        columns={[
+          {
+            key: "email",
+            label: "Email",
+            sortable: true,
+            render: (member) => member.email,
+          },
+          {
+            key: "name",
+            label: "Display Name",
+            sortable: true,
+            render: (member) => member.display_name,
+          },
+          {
+            key: "due_date",
+            label: "Next Payment Due",
+            sortable: true,
+            render: (member) => new Date(member.due_date).toLocaleString(),
+          },
+          {
+            key: "member_type",
+            label: "Type",
+            render: (member) => member.member_type || "<None Selected>",
+          },
+          {
+            key: "status",
+            label: "Status",
+            render: (member) => (
+              <MemberStatusChip
+                active={member.active}
+                cancelling={member.cancelling}
+              />
+            ),
+          },
+        ]}
+      />
+    </>
   );
 }

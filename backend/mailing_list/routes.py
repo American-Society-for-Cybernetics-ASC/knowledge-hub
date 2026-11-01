@@ -11,6 +11,7 @@ from mailing_list.providers.google_workspace_provider import (
 from auth_module import authorized, user_id, PermissionTier
 
 
+
 mailing_list_router = APIRouter(prefix="/mailing-lists", tags=["mailing-lists"])
 
 
@@ -83,8 +84,9 @@ def get_mailing_list_members(
     module: Annotated[MailingListModule, Depends(get_mailing_list_module)],
     _=Depends(authorized([PermissionCategory.MAILING_LISTS], PermissionTier.manager))
 ) -> list[MailingListMember]:
-    """get a list of all members from a mailing list"""
+    """get all members from a mailing list"""
     return module.get_mailing_list_members(mailing_list_id)
+
 
 
 @mailing_list_router.post("/{mailing_list_id}/members/add")

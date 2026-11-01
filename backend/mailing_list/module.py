@@ -132,8 +132,10 @@ class MailingListModule:
                 membership=membership,
             )
 
-    def get_mailing_list_members(self, mailing_list_id: int) -> list[MailingListMember]:
-        """Return all members of a mailing list"""
+    def get_mailing_list_members(
+        self, mailing_list_id: int
+    ) -> list[MailingListMember]:
+        """Return all members of a mailing list."""
         with database.get_session() as session:
             mailing_list = self.get_mailing_list(session, mailing_list_id)
 
@@ -160,6 +162,7 @@ class MailingListModule:
                     ),
                 ))
         return members
+
 
     def add_member(self, mailing_list_id: int, email: str) -> None:
         """Assign a member to a mailing list by a manager"""

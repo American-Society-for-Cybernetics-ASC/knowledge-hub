@@ -99,16 +99,19 @@ def test_join_mailing_list(mock_get_session, mailing_list_module):
 
     mailing_list_module.workspace.add_user.assert_called_once()
 
-    with mock_get_session() as session:
-        member = session.get(model.Member, member_id)
-        member_email = member.auth_user.email
+    user_email, google_mailing_list = (mailing_list_module.workspace.add_user.call_args.args)
 
-    mailing_list_module.workspace.get_members.return_value = [member_email]
+    assert user_email == "member@gmail.com"
+    assert google_mailing_list.email == "test@gmail.com"
+
+    mailing_list_module.workspace.get_members.return_value = ["member@gmail.com"]
 
     members = mailing_list_module.get_mailing_list_members(mailing_list_id)
-
+    
     assert len(members) == 1
-    assert members[0].email == member_email
+    assert members[0].member_id == member_id
+    assert members[0].email == "member@gmail.com"
+    
 
 def test_leave_mailing_list(mock_get_session, mailing_list_module):
     mailing_list_id = create_mailing_list(mock_get_session)
@@ -122,15 +125,17 @@ def test_leave_mailing_list(mock_get_session, mailing_list_module):
     )
 
     mailing_list_module.leave_mailing_list(mailing_list_id, member_id)
+
+    mailing_list_module.workspace.get_members.return_value = []
+
     members = mailing_list_module.get_mailing_list_members(mailing_list_id)
 
-    assert len(members) == 0
+    assert members == []
 
     mailing_list_module.workspace.remove_user.assert_called_once()
 
-    user_email, google_mailing_list = (
-        mailing_list_module.workspace.remove_user.call_args.args
-    )
+    user_email, google_mailing_list = (mailing_list_module.workspace.remove_user.call_args.args)
+    
     assert user_email == "member@gmail.com"
     assert google_mailing_list.email == "test@gmail.com"
 
@@ -216,3 +221,8 @@ def test_add_email(mock_get_session, mailing_list_module):
 
     assert user_email == "external@gmail.com"
     assert google_mailing_list.email == "test@gmail.com"
+
+
+
+
+
