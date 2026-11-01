@@ -1,4 +1,5 @@
 import { backendFetch } from "./client";
+import type { Page } from "@/types/pagination";
 
 export interface Notification {
   notification_id: number;
@@ -11,12 +12,16 @@ export interface Notification {
 export async function getNotifications(
   userId: number,
   unreadOnly: boolean = false,
-): Promise<Notification[]> {
+  page: number = 0,
+  pageSize: number = 25,
+): Promise<Page<Notification>> {
   const params = new URLSearchParams({
     user_id: userId.toString(),
     unread_only: unreadOnly.toString(),
+    page: String(page),
+    page_size: String(pageSize),
   });
-  return backendFetch<Notification[]>(`/notifications/?${params}`);
+  return backendFetch<Page<Notification>>(`/notifications/?${params}`);
 }
 
 export async function markAsRead(

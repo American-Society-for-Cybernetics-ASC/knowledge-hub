@@ -2,6 +2,7 @@ from sqlalchemy import select
 from mailing_list.model import MailingListMember, MailingList
 import database
 from database import model
+from utils.pagination import Page, PageParams, paginate
 from mailing_list.providers.interface import MailingListProviderInterface
 from mailing_list.providers.google_workspace_provider import (
     GoogleWorkspaceMailingListProvider,
@@ -131,19 +132,25 @@ class MailingListModule:
                 membership=membership,
             )
 
-    def get_mailing_list_members(self, mailing_list_id: int) -> list[MailingListMember]:
-        """Return all members of a mailing list"""
+    def get_mailing_list_members(
+        self, mailing_list_id: int, params: PageParams
+    ) -> Page[MailingListMember]:
+        """Return a page of members of a mailing list."""
         with database.get_session() as session:
-            members = (
-                session.execute(
-                    select(model.MailingListMember).where(
-                        model.MailingListMember.mailing_list_id == mailing_list_id
-                    )
-                )
-                .scalars()
-                .all()
+            query = select(model.MailingListMember).where(
+                model.MailingListMember.mailing_list_id == mailing_list_id
             )
-            return [MailingListMember.model_validate_sqlalchemy(m) for m in members]
+            members, total = paginate(
+                session,
+                query,
+                params,
+                {"email": model.MailingListMember.email},
+                "email",
+            )
+            return Page(
+                items=[MailingListMember.model_validate_sqlalchemy(m) for m in members],
+                total=total,
+            )
 
     def add_member(self, mailing_list_id: int, email: str) -> None:
         """Assign a member to a mailing list by a manager"""

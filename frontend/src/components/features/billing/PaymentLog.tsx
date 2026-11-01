@@ -1,28 +1,24 @@
 "use client";
 
+import { useState } from "react";
 import {
   Box,
   Button,
-  Typography,
   Chip,
+  FormControl,
+  InputLabel,
+  MenuItem,
   Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Skeleton,
-  Alert,
+  Select,
 } from "@mui/material";
-import useSWR from "swr";
-import { backendFetch } from "@/lib/api/client";
-import { ReadPayment } from "@/types/payments";
+import DataTable from "@/components/ui/DataTable";
+import { usePagedQuery } from "@/hooks/usePagedQuery";
+import type { PaymentStatus, ReadPayment } from "@/types/payments";
 import { formatAmount } from "@/lib/format";
 
-const statusType: Record<string, "success" | "warning" | "error" | "default"> =
+const statusType: Record<PaymentStatus, "success" | "warning" | "error"> =
   {
-    success: "success",
+    succeeded: "success",
     pending: "warning",
     failed: "error",
   };
@@ -38,77 +34,80 @@ const formatDate = (iso: string) =>
   });
 
 export default function PaymentLog() {
-  const {
-    data: payments,
-    error: paymentsError,
-    isLoading: paymentsLoading,
-    mutate: fetchPayments,
-  } = useSWR<ReadPayment[]>("/payments", backendFetch);
+  const [status, setStatus] = useState<PaymentStatus | "">("");
+
+  const query = usePagedQuery<ReadPayment>(
+    "/payments",
+    { status },
+    { sort: "timestamp", order: "desc" },
+  );
 
   return (
     <Box
-      sx={{ maxWidth: 700, display: "flex", flexDirection: "column", gap: 4 }}
+      sx={{ maxWidth: 700, display: "flex", flexDirection: "column", gap: 2 }}
     >
-      <Box>
-        <Button variant="contained" onClick={() => fetchPayments()}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+        <Button variant="contained" onClick={query.refresh}>
           Refresh
         </Button>
 
-        {paymentsError && (
-          <Alert severity="error">
-            Failed to load payment history: {paymentsError.message}
-          </Alert>
-        )}
-
-        {paymentsLoading && <Skeleton sx={{ minHeight: 100 }} />}
-
-        {payments && (
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Product</TableCell>
-                  <TableCell align="right">Amount</TableCell>
-                  <TableCell>Status</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {payments.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={4} align="center">
-                      <Typography
-                        variant="body2"
-                        color="text.secondary"
-                        sx={{ py: 2 }}
-                      >
-                        No existing payments.
-                      </Typography>
-                    </TableCell>
-                  </TableRow>
-                )}
-                {payments.map((p) => (
-                  <TableRow key={p.id} hover>
-                    <TableCell>{formatDate(p.timestamp)}</TableCell>
-                    <TableCell>{p.product_description}</TableCell>
-                    <TableCell align="right">
-                      {formatAmount(p.amount, p.currency)}
-                    </TableCell>
-                    <TableCell>
-                      <Chip
-                        label={p.status}
-                        size="small"
-                        color={statusType[p.status] ?? "default"}
-                        sx={{ textTransform: "capitalize" }}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
+        <FormControl size="small" sx={{ minWidth: 160 }}>
+          <InputLabel id="payment-status-label">Status</InputLabel>
+          <Select<PaymentStatus | "">
+            labelId="payment-status-label"
+            id="payment-status"
+            label="Status"
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+          >
+            <MenuItem value="">All statuses</MenuItem>
+            <MenuItem value="pending">Pending</MenuItem>
+            <MenuItem value="succeeded">Succeeded</MenuItem>
+            <MenuItem value="failed">Failed</MenuItem>
+          </Select>
+        </FormControl>
       </Box>
+
+      <Paper variant="outlined">
+        <DataTable
+          query={query}
+          rowKey={(payment) => payment.id}
+          emptyMessage="No matching payments."
+          columns={[
+            {
+              key: "timestamp",
+              label: "Date",
+              sortable: true,
+              render: (payment) => formatDate(payment.timestamp),
+            },
+            {
+              key: "product",
+              label: "Product",
+              render: (payment) => payment.product_description,
+            },
+            {
+              key: "amount",
+              label: "Amount",
+              sortable: true,
+              render: (payment) =>
+                formatAmount(payment.amount, payment.currency),
+            },
+            {
+              key: "status",
+              label: "Status",
+              sortable: true,
+              render: (payment) => (
+                <Chip
+                  label={payment.status}
+                  size="small"
+                  color={statusType[payment.status]}
+                  sx={{ textTransform: "capitalize" }}
+                />
+              ),
+            },
+          ]}
+        />
+      </Paper>
     </Box>
   );
 }

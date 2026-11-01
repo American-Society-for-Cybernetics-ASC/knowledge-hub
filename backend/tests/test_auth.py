@@ -3,6 +3,9 @@ import pytest
 import pyotp
 
 from auth_module import Permissions, PermissionTier
+from database import model
+
+from .conftest import TEST_USER_ID
 
 
 def test_ordering():
@@ -315,3 +318,141 @@ def test_login(test_server: TestClient):
     response = test_server.post("/auth/logout")
     assert response.status_code == 200
     assert response.json()["message"] == "Logged out successfully."
+
+
+@pytest.fixture
+def permission_users(mock_get_session):
+    with mock_get_session() as session:
+        current_user = session.get_one(model.AuthUser, TEST_USER_ID)
+        current_user.name = "Zoe"
+        current_user.email = "zoe@example.com"
+        session.add_all([
+            model.AuthUser(
+                user_id=1,
+                name="Alex",
+                email="zulu@example.com",
+                permissions=Permissions(
+                    tier=PermissionTier.manager,
+                    children={"mail": Permissions(tier=PermissionTier.moderator)},
+                ).model_dump(mode="json"),
+            ),
+            model.AuthUser(
+                user_id=2,
+                name="Alex",
+                email="bravo@example.com",
+                permissions=Permissions(tier=PermissionTier.manager).model_dump(mode="json"),
+            ),
+            model.AuthUser(
+                user_id=3,
+                name="Bella",
+                email="charlie@example.com",
+                permissions=Permissions(tier=PermissionTier.moderator).model_dump(mode="json"),
+            ),
+            model.AuthUser(
+                user_id=4,
+                name="Casey",
+                email="alpha@example.com",
+                # A category manager must not match the global manager filter.
+                permissions=Permissions(
+                    children={"auth": Permissions(tier=PermissionTier.manager)},
+                ).model_dump(mode="json"),
+            ),
+            model.AuthUser(
+                user_id=5,
+                name="Dana",
+                email="delta@example.com",
+                permissions=None,
+            ),
+        ])
+        session.commit()
+
+
+def test_users_pagination(test_server, permission_users):
+    response = test_server.get("/auth/users", params={"page_size": 2})
+    assert response.status_code == 200
+    assert response.json()["total"] == 6
+    assert [u["user_id"] for u in response.json()["items"]] == [1, 2]
+    assert response.json()["items"][0]["children"] == {"mail": {"tier": "moderator"}}
+
+    response = test_server.get("/auth/users", params={"page": 1, "page_size": 2})
+    assert response.status_code == 200
+    assert response.json()["total"] == 6
+    assert [u["user_id"] for u in response.json()["items"]] == [3, 4]
+
+
+@pytest.mark.parametrize("sort, ascending_ids", [
+    ("name", [1, 2, 3, 4, 5, TEST_USER_ID]),
+    ("email", [4, 2, 3, 5, TEST_USER_ID, 1]),
+])
+@pytest.mark.parametrize("order", ["asc", "desc"])
+def test_users_sort(test_server, permission_users, sort, ascending_ids, order):
+    response = test_server.get("/auth/users", params={"sort": sort, "order": order})
+    assert response.status_code == 200
+    expected = ascending_ids if order == "asc" else list(reversed(ascending_ids))
+    assert [u["user_id"] for u in response.json()["items"]] == expected
+
+
+def test_users_tier_filter_counts_all_matches(test_server, permission_users):
+    response = test_server.get(
+        "/auth/users", params={"tier": "manager", "page_size": 1}
+    )
+    assert response.status_code == 200
+    assert response.json()["total"] == 2
+    assert [u["user_id"] for u in response.json()["items"]] == [1]
+
+    response = test_server.get(
+        "/auth/users", params={"tier": "manager", "page_size": 1, "page": 1}
+    )
+    assert response.status_code == 200
+    assert [u["user_id"] for u in response.json()["items"]] == [2]
+
+
+def test_users_without_permissions(test_server, permission_users):
+    response = test_server.get("/auth/users")
+    assert response.status_code == 200
+    user = next(u for u in response.json()["items"] if u["user_id"] == 5)
+    assert user["tier"] is None
+    assert user["children"] == {}
+
+
+def test_users_unknown_sort(test_server):
+    response = test_server.get("/auth/users", params={"sort": "unknown"})
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize("params", [
+    {"tier": "invalid"},
+    {"page": -1},
+    {"page_size": 0},
+    {"page_size": 101},
+    {"order": "invalid"},
+])
+def test_users_invalid_params(test_server, params):
+    assert test_server.get("/auth/users", params=params).status_code == 422
+
+
+def test_users_empty_page_keeps_total(test_server, permission_users):
+    response = test_server.get("/auth/users", params={"page": 10})
+    assert response.status_code == 200
+    assert response.json() == {"items": [], "total": 6}
+
+
+def test_users_requires_manager(test_server, mock_get_session):
+    with mock_get_session() as session:
+        session.get_one(model.AuthUser, TEST_USER_ID).permissions = Permissions(
+            tier=PermissionTier.moderator
+        ).model_dump(mode="json")
+        session.commit()
+
+    assert test_server.get("/auth/users").status_code == 401
+
+
+def test_users_filter_reflects_permimissions(test_server, permission_users):
+    response = test_server.post(
+        "/auth/users/3/permissions", json={"tier": "manager", "category": None}
+    )
+    assert response.status_code == 200
+    response = test_server.get("/auth/users", params={"tier": "manager"})
+    assert response.status_code == 200
+    assert response.json()["total"] == 3
+    assert [u["user_id"] for u in response.json()["items"]] == [1, 2, 3]

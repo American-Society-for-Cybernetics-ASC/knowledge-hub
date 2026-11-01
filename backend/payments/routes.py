@@ -8,10 +8,11 @@ from auth_module import authorized, user_id
 from auth_module.model import PermissionTier
 from database.model import PaymentOption
 from database.payment_providers import MockPaymentProvider, StripePaymentProvider
-from database.types import Currency, PaymentProviderType, PermissionCategory
+from database.types import Currency, PaymentProviderType, PermissionCategory, PaymentStatus
 from database.products import DonationProduct
 import database
 from utils import BaseModel
+from utils.pagination import Page, PageParams
 from .payment import ReadPayment
 from .transactions import Transaction, TransactionTypes
 from .module import PaymentsModule
@@ -198,12 +199,22 @@ class CreateDonation(BaseModel):
     amount: int
 
 
-@payments_router.get("", response_model=list[ReadPayment])
+class PaymentPageParams(PageParams):
+    order: Literal["asc", "desc"] = "desc"
+
+
+@payments_router.get("", response_model=Page[ReadPayment])
 def list_payments(
     payments: Annotated[PaymentsModule, Depends(PaymentsModule)],
-) -> list[ReadPayment]:
+    params: Annotated[PaymentPageParams, Depends()],
+    status: PaymentStatus | None = None,
+) -> Page[ReadPayment]:
     # TODO: permissions
-    return [ReadPayment.from_payment(payment) for payment in payments.list_payments()]
+    page = payments.list_payments(params, status)
+    return Page(
+        items=[ReadPayment.from_payment(payment) for payment in page.items],
+        total=page.total,
+    )
 
 
 @payments_router.get("/payments/{payment_id}")
