@@ -1,3 +1,4 @@
+# TODO: some of these tests were broken when email verification was added
 from fastapi.testclient import TestClient
 import pytest
 import pyotp
