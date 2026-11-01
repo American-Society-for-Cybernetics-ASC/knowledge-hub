@@ -13,21 +13,11 @@ def test_create_and_get_notification(
     test_server: TestClient, mock_get_session: Callable[[], Session]
 ):
     """Test creating a notification and retrieving it"""
-    with mock_get_session() as session:
-        # Create a user first
-        user = model.AuthUser(
-            email="test@example.com",
-            hash_password="hashed",
-            totp_enabled=False,
-        )
-        session.add(user)
-        session.commit()
-        session.refresh(user)
 
     # Create a notification directly via module
     NotificationsModule().create_notification(
         NotificationData(
-            user_id=user.user_id,
+            user_id=TEST_USER_ID,
             subject="Application Approved",
             message="Your application has been approved.",
         ),
@@ -35,7 +25,7 @@ def test_create_and_get_notification(
     )
 
     # Get notifications
-    response = test_server.get(f"/notifications/?user_id={user.user_id}")
+    response = test_server.get("/notifications")
     assert response.status_code == 200
     assert response.json()["total"] == 1
     data = response.json()["items"]
@@ -50,38 +40,27 @@ def test_filter_unread_notifications(
 ):
     """Test filtering notifications by unread status"""
     with mock_get_session() as session:
-        user = model.AuthUser(
-            email="test@example.com",
-            hash_password="hashed",
-            totp_enabled=False,
+        # Add one unread and one read notification
+        session.add(
+            model.Notification(
+                user_id=TEST_USER_ID,
+                subject="Unread",
+                message="Unread notification",
+                read=False,
+            )
         )
-        session.add(user)
+        session.add(
+            model.Notification(
+                user_id=TEST_USER_ID,
+                subject="Read",
+                message="Read notification",
+                read=True,
+            )
+        )
         session.commit()
-        session.refresh(user)
-
-    # Add one unread and one read notification
-    session.add(
-        model.Notification(
-            user_id=user.user_id,
-            subject="Unread",
-            message="Unread notification",
-            read=False,
-        )
-    )
-    session.add(
-        model.Notification(
-            user_id=user.user_id,
-            subject="Read",
-            message="Read notification",
-            read=True,
-        )
-    )
-    session.commit()
 
     # Filter by unread
-    response = test_server.get(
-        f"/notifications/?user_id={user.user_id}&unread_only=true"
-    )
+    response = test_server.get("/notifications/?unread_only=true")
     assert response.status_code == 200
     assert response.json()["total"] == 1
     data = response.json()["items"]

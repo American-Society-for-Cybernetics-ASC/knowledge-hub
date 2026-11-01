@@ -226,8 +226,8 @@ def list_payments(
     payments: Annotated[PaymentsModule, Depends(PaymentsModule)],
     params: Annotated[PaymentPageParams, Depends()],
     status: PaymentStatus | None = None,
+    _=Depends(authorized([PermissionCategory.PAYMENT], PermissionTier.manager)),
 ) -> Page[ReadPayment]:
-    # TODO: permissions
     page = payments.list_payments(params, status)
     return Page(
         items=[ReadPayment.from_payment(payment) for payment in page.items],

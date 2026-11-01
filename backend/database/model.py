@@ -313,9 +313,7 @@ class MembershipApplication(Base):
         UUID, ForeignKey("member_types.id"), nullable=True
     )
     """None for out-of-date membership types"""
-    status: Mapped[ApplicationStatus] = mapped_column(
-        String, nullable=False
-    )  # pending, approved, denied, revision_requested
+    status: Mapped[ApplicationStatus] = mapped_column(String, nullable=False)
     submitted_at = mapped_column(TZDateTime, server_default=func.now(), nullable=False)
     last_edited: Mapped[datetime] = mapped_column(
         TZDateTime, server_default=func.now(), nullable=False

@@ -28,7 +28,7 @@ export interface MemberType {
 }
 
 export type ApplicationStatus =
-  "pending" | "approved" | "denied" | "revision_required";
+  "pending" | "approved" | "denied" | "revision_required" | "outdated";
 
 export interface ReadMembershipApplication {
   application_id: number;

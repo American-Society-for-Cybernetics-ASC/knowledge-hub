@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
 
-from auth_module import authorized
+from auth_module import authorized, user_id
 from auth_module.model import PermissionTier
 from database.types import PermissionCategory
 from utils.module_config import get_module_config
@@ -32,14 +32,13 @@ class NotificationPageParams(PageParams):
 @notifications_router.get("/")
 def get_notifications(
     module: Annotated[NotificationsModule, Depends(NotificationsModule)],
-    user_id: int,
+    user_id: Annotated[int, Depends(user_id)],
     params: Annotated[NotificationPageParams, Depends()],
     unread_only: bool = False,
 ) -> Page[NotificationResponse]:
     """
     Returns notifications for a user
     """
-    # TODO: validate User permissions
     notifications, total = module.get_notifications(
         user_id=user_id, params=params, unread_only=unread_only
     )

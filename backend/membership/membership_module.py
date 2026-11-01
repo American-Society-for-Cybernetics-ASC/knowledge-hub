@@ -10,7 +10,7 @@ from database.module_configs import MembershipsConfig
 from utils.module_config import get_module_config
 from email_templates.module import EmailTemplatesModule
 from notifications.module import NotificationData, NotificationsModule
-from database.types import DuesEmailStep
+from database.types import ApplicationStatus, DuesEmailStep
 from database.products import CreateMembershipProduct, RenewMembershipProduct
 from database.model import Member, MemberType, MembershipApplication
 from member_application.application_module import (
@@ -206,6 +206,11 @@ def deactivate_member(session: Session, user_id: int):
     member = get_active_member(session, user_id)
     with session.begin_nested():
         member.active = False
+        session.execute(
+            sqlalchemy.update(MembershipApplication)
+            .where(MembershipApplication.user_id == user_id)
+            .values(status=ApplicationStatus.OUTDATED)
+        )
 
 
 def cancel_membership(session: Session, user_id: int):
@@ -279,11 +284,8 @@ def deactivate_overdue_memberships(session: Session):
 
     cutoff = _now() - timedelta(days=config.auto_deactivate_after_days)
     # Retain membership records and allow access until the grace period has passed
-    session.execute(
-        sqlalchemy.update(Member)
-        .where(Member.active, Member.due_date < cutoff)
-        .values(active=False)
-    )
+    for member in session.query(Member).where(Member.active, Member.due_date < cutoff):
+        deactivate_member(session, member.user_id)
 
 
 def send_membership_dues_reminders(session: Session):

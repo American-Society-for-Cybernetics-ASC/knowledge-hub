@@ -30,6 +30,7 @@ class ApplicationStatus(str, Enum):
     APPROVED = "approved"
     DENIED = "denied"
     REVISION_REQUIRED = "revision_required"
+    OUTDATED = "outdated"
 
 
 class Currency(str, Enum):

@@ -77,13 +77,15 @@ if SETTINGS.local_deployment and not SETTINGS.testing:
             session.commit()
 
 app = FastAPI(title="CKH API", version="0.1.0", root_path=SETTINGS.backend_root_path)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # TODO: tighten this in production
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+
+if SETTINGS.local_deployment:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 app.include_router(cron_router)
 app.include_router(mail_router)
