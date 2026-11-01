@@ -214,6 +214,10 @@ class AuthModule:
             user.totp_enabled = True
             session.commit()
 
+            AuditLogModule().post_audit(
+                PermissionCategory.AUTH, f"Two-factor authentication was enabled for {email}"
+            )
+
             return True
 
     def login(self, email: str, password: str, remember_me: bool = False) -> dict:
@@ -264,10 +268,19 @@ class AuthModule:
                         minutes=10
                     )
 
+                    AuditLogModule().post_audit(
+                        PermissionCategory.AUTH, f"Temporarily locked {user.email} due to {user.failed_attempt} failed logins"
+                    )
+
                 # After 6 total failures - permanent lock
                 if user.failed_attempt >= 6:
                     user.admin_locked = True
                     user.locked_until = None
+
+                    AuditLogModule().post_audit(
+                        PermissionCategory.AUTH, f"Permanently locked {user.email} due to {user.failed_attempt} failed logins"
+                    )
+                    
 
                 session.commit()
                 raise ValueError("Invalid email or password")
@@ -352,6 +365,10 @@ class AuthModule:
             user.hash_password = ph.hash(new_password)
             session.commit()
 
+        AuditLogModule().post_audit(
+            PermissionCategory.AUTH, f"Password was changed for {user.email}"
+        )
+
     def change_email(self, user_id: int, new_email: str) -> None:
         """
         Changes the user's email address.
@@ -374,8 +391,13 @@ class AuthModule:
             if not user:
                 raise ValueError("User not found")
 
+            old_email = user.email
             user.email = new_email
             session.commit()
+
+        AuditLogModule().post_audit(
+            PermissionCategory.AUTH, f"Email changed from {old_email} to {new_email}"
+        )
 
     def disable_totp(self, user_id: int) -> None:
         """
@@ -389,6 +411,10 @@ class AuthModule:
 
             user.totp_enabled = False
             session.commit()
+
+        AuditLogModule().post_audit(
+            PermissionCategory.AUTH, f"Two-factor authentication was disabled for {user.email}"
+        )
 
     def forgot_password(self, email: str) -> None:
         """

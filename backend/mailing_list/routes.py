@@ -9,6 +9,8 @@ from mailing_list.providers.google_workspace_provider import (
     GoogleWorkspaceConfigurationError,
 )
 from auth_module import authorized, user_id, PermissionTier
+from utils.pagination import Page, PageParams
+from audit_log.module import AuditLogModule
 
 
 
@@ -35,8 +37,10 @@ def register_mailing_list(
     """Manager register an existing Google Workspace Group"""
 
     try:
+        AuditLogModule().post_audit(
+            PermissionCategory.MAILING_LISTS, f"Registered mailing list for {mailing_list_email}"
+        )
         return module.register_mailing_list(mailing_list_email)
-
     except MailingListNotFoundError as e:
         raise HTTPException(
             status_code=404,
@@ -111,6 +115,10 @@ def add_member(
             detail="unable to update Google workspace mailing list",
         ) from e
 
+    AuditLogModule().post_audit(
+        PermissionCategory.MAILING_LISTS, f"{email} added to mailing list with id {mailing_list_id}"
+    )
+
 
 @mailing_list_router.post("/{mailing_list_id}/leave")
 def leave_mailing_list(
@@ -161,3 +169,7 @@ def kick_member(
             status_code=503,
             detail="unable to update Google workspace mailing list",
         ) from e
+
+    AuditLogModule().post_audit(
+        PermissionCategory.MAILING_LISTS, f"{email} removed from mailing list with id {mailing_list_id}"
+    )

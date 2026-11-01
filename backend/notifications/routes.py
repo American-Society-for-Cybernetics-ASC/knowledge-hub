@@ -11,6 +11,7 @@ from database.module_configs import NotificationsConfig
 from utils import BaseModel
 from utils.pagination import Page, PageParams
 from . import NotificationsModule
+from audit_log.module import AuditLogModule
 
 
 notifications_router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -98,5 +99,9 @@ def patch_notification_config(
             config.email_provider_id = None
         elif patch.email_provider_id is not None:
             config.email_provider_id = patch.email_provider_id
+
+        AuditLogModule().post_audit(
+            PermissionCategory.NOTIFICATIONS, f"Notification email provider updated"
+        )
 
         return ReadNotificationConfig.from_db_model(config)

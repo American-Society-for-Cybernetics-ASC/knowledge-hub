@@ -172,6 +172,10 @@ def create_member_type(
             membership_module.create_member_type(session, body.name, body.price)
         )
 
+    AuditLogModule().post_audit(
+        PermissionCategory.MEMBERSHIP, f"Member type created named {body.name}, priced at {body.price}"
+    )
+
 
 class PatchMembershipType(BaseModel):
     name: str | None = None
@@ -191,6 +195,10 @@ def patch_membership_type(
                     session, member_type_id, name=patch.name, price=patch.price
                 )
             )
+
+        AuditLogModule().post_audit(
+            PermissionCategory.MEMBERSHIP, f"Member type updated for id {member_type_id} named {patch.name}, priced at {patch.price}"
+        )
     except MembershipTypeNotFoundError:
         raise HTTPException(404, "Member type not found")
 
