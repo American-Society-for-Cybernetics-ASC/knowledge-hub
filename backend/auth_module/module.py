@@ -15,7 +15,6 @@ from database.types import PermissionCategory
 import database
 from database import model
 from settings import SETTINGS
-import os
 import secrets
 from mail import mail_module
 from mail.model import Email
@@ -464,8 +463,7 @@ class AuthModule:
             session.add(reset_token)
             session.commit()
 
-            frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
-            reset_link = f"{frontend_url}/auth/reset-password?token={token}"
+            reset_link = f"{SETTINGS.frontend_domain}/auth/reset-password?token={token}"
 
             reset_email = Email(
                 recipients=[email],
@@ -536,8 +534,7 @@ class AuthModule:
             session.add(verification_token)
             session.commit()
 
-            frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
-            verify_link = f"{frontend_url}/auth/verify-email?token={token}"
+            verify_link = f"{SETTINGS.frontend_domain}/auth/verify-email?token={token}"
 
             provider = get_module_config(
                 session, NotificationsConfig

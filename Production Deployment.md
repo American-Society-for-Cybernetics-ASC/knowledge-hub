@@ -55,6 +55,9 @@ Add a **config** variable NEXT_PUBLIC_API_URL, with its value set to `/api`.
 Add a **config** variable BACKEND_ROOT_PATH, with its value *also* set to `/api`.
 - These being separate variables is necessary for local delpoyment to work.
 
+## FRONTEND_DOMAIN
+Add a **config** variable FRONTEND_DOMAIN, with its values set to `https://<YOUR-DOMAIN>`.
+
 ## BACKEND_DOMAIN
 Add a **config** variable BACKEND_DOMAIN, with its values set to `https://<YOUR-DOMAIN>/api`.
 

@@ -8,6 +8,7 @@ services:
       DATABASE_URL: postgresql+psycopg2://username:password@db:5432/database
       CRON_SECRET: local
       LOCAL_DEPLOYMENT: True
+      FRONTEND_DOMAIN: http://localhost:3000
       BACKEND_DOMAIN: http://localhost:8000
       # Localhost uses HTTP not HTTPS 
       OAUTHLIB_INSECURE_TRANSPORT: 1
